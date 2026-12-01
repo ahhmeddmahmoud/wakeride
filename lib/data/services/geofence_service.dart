@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'app_services.dart';
 import 'package:geolocator/geolocator.dart';
 
 /// مفتاح التنقل العام — بنستخدمه عشان نفتح شاشة التنبيه من الإشعار.
@@ -11,9 +11,6 @@ final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 class GeofenceService {
   GeofenceService._();
   static final GeofenceService instance = GeofenceService._();
-
-  final FlutterLocalNotificationsPlugin _notifications =
-      FlutterLocalNotificationsPlugin();
 
   bool _ready = false;
   bool _alerted = false;
@@ -26,22 +23,8 @@ class GeofenceService {
 
   Future<void> init() async {
     if (_ready) return;
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const settings = InitializationSettings(android: android);
-    await _notifications.initialize(
-      settings,
-      onDidReceiveNotificationResponse: (response) {
-        if (response.payload == 'wakeup') {
-          appNavigatorKey.currentState?.pushNamed('/wakeup_alert');
-        }
-      },
-    );
-
-    final androidImpl = _notifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
-    await androidImpl?.requestNotificationsPermission();
-
+    await NotificationService.initialize();
+    await NotificationService.requestNotificationPermission();
     _ready = true;
   }
 
@@ -106,8 +89,7 @@ class GeofenceService {
   /// كده التنبيه شغال حتى والشاشة مقفولة، من غير ستريم تاني.
   void handlePosition(Position pos) {
     if (!_tracking || _alerted) return;
-    final d =
-        distanceMeters(pos.latitude, pos.longitude, _destLat, _destLng);
+    final d = distanceMeters(pos.latitude, pos.longitude, _destLat, _destLng);
     if (d <= _radius) {
       _alerted = true;
       _showWakeAlert(d);
@@ -125,32 +107,17 @@ class GeofenceService {
     // Remove the ongoing alert notification (id 1) so it does not stay stuck
     // after the trip ends.
     try {
-      await _notifications.cancel(1);
+      await NotificationService.cancel(1);
     } catch (_) {
       // Nothing to cancel if the plugin was never initialized.
     }
   }
 
   Future<void> _showWakeAlert(double remainingMeters) async {
-    const details = AndroidNotificationDetails(
-      'wakeride_alarm',
-      'WakeRide Alarm',
-      channelDescription: 'تنبيه قبل ما توصل لمحطتك',
-      importance: Importance.max,
-      priority: Priority.high,
-      playSound: true,
-      enableVibration: true,
-      fullScreenIntent: true,
-      category: AndroidNotificationCategory.alarm,
-      ongoing: true,
-      autoCancel: true,
-    );
-
-    await _notifications.show(
-      1,
-      'قربت من $_destName',
-      'فاضل ${remainingMeters.round()} متر على محطتك. اصحى!',
-      const NotificationDetails(android: details),
+    await NotificationService.showAlarmNotification(
+      id: 1,
+      title: 'قربت من $_destName',
+      body: 'فاضل ${remainingMeters.round()} متر على محطتك. اصحى!',
       payload: 'wakeup',
     );
   }

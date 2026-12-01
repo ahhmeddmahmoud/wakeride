@@ -1,16 +1,15 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
-import 'package:http/http.dart' as http;
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
+import '../../data/services/geocoding_service.dart';
 import '../../data/services/geofence_service.dart';
 import '../../data/services/user_prefs_service.dart';
 import 'select_destination_screen.dart';
@@ -40,8 +39,6 @@ class TripSetupScreen extends StatefulWidget {
 }
 
 class _TripSetupScreenState extends State<TripSetupScreen> {
-  static const String _geoapifyApiKey =
-      String.fromEnvironment('GEOAPIFY_API_KEY');
   final geocoding.Geocoding _geocoder = geocoding.Geocoding(
     locale: const Locale('ar', 'EG'),
   );
@@ -120,36 +117,15 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     if (location == null) return;
 
     // Geoapify reverse first (needs the API key), then the device geocoder.
-    if (_geoapifyApiKey.isNotEmpty) {
-      try {
-        final uri = Uri.https('api.geoapify.com', '/v1/geocode/reverse', {
-          'lat': location.latitude.toString(),
-          'lon': location.longitude.toString(),
-          'lang': 'ar',
-          'format': 'geojson',
-          'apiKey': _geoapifyApiKey,
-        });
-        final response =
-            await http.get(uri).timeout(const Duration(seconds: 7));
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body) as Map<String, dynamic>;
-          final features = data['features'] as List<dynamic>? ?? [];
-          if (features.isNotEmpty) {
-            final properties =
-                (features.first as Map<String, dynamic>)['properties']
-                        as Map<String, dynamic>? ??
-                    {};
-            final name = (properties['name'] as String?) ??
-                (properties['address_line1'] as String?) ??
-                (properties['formatted'] as String?);
-            if (name != null && name.trim().isNotEmpty && mounted) {
-              setState(() => _startName = name.trim());
-              return;
-            }
-          }
-        }
-      } catch (error) {
-        debugPrint('Geoapify reverse failed (${error.runtimeType}).');
+    final properties =
+        await GeocodingService.geoapifyReverseProperties(location);
+    if (properties != null) {
+      final name = (properties['name'] as String?) ??
+          (properties['address_line1'] as String?) ??
+          (properties['formatted'] as String?);
+      if (name != null && name.trim().isNotEmpty && mounted) {
+        setState(() => _startName = name.trim());
+        return;
       }
     }
 

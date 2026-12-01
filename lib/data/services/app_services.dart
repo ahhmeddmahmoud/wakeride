@@ -73,43 +73,67 @@ class LocationService {
 }
 
 class NotificationService {
-  static final FlutterLocalNotificationsPlugin _notificationsPlugin =
+  /// The one shared notification plugin instance for the whole app.
+  static final FlutterLocalNotificationsPlugin plugin =
       FlutterLocalNotificationsPlugin();
 
+  /// The one notification channel used for destination alarms.
+  static const String alarmChannelId = 'wakeride_alarm';
+
+  static bool _initialized = false;
+
   static Future<void> initialize() async {
+    if (_initialized) return;
     const androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
     const settings = InitializationSettings(android: androidSettings);
-    await _notificationsPlugin.initialize(settings);
+    await plugin.initialize(
+      settings,
+      onDidReceiveNotificationResponse: (response) {
+        if (response.payload == 'wakeup') {
+          appNavigatorKey.currentState?.pushNamed('/wakeup_alert');
+        }
+      },
+    );
+    _initialized = true;
   }
 
   static Future<bool?> requestNotificationPermission() async {
-    final androidPlugin =
-        _notificationsPlugin.resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+    final androidPlugin = plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
     return androidPlugin?.requestNotificationsPermission();
   }
 
-  static Future<void> showWakeUpNotification({
+  /// Shows the destination alarm notification (full screen, ongoing).
+  static Future<void> showAlarmNotification({
+    required int id,
     required String title,
     required String body,
+    String? payload,
   }) async {
-    const androidDetails = AndroidNotificationDetails(
-      'wake_ride_alarm_v2',
-      'WakeRide destination alarms',
-      channelDescription: 'Triggers timely destination wake-up alerts',
+    const details = AndroidNotificationDetails(
+      alarmChannelId,
+      'WakeRide Alarm',
+      channelDescription: 'تنبيه قبل ما توصل لمحطتك',
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
       enableVibration: true,
-      audioAttributesUsage: AudioAttributesUsage.alarm,
-      category: AndroidNotificationCategory.alarm,
       fullScreenIntent: true,
-      visibility: NotificationVisibility.public,
+      category: AndroidNotificationCategory.alarm,
+      ongoing: true,
+      autoCancel: true,
     );
-    const details = NotificationDetails(android: androidDetails);
-    await _notificationsPlugin.show(0, title, body, details);
+    await plugin.show(
+      id,
+      title,
+      body,
+      const NotificationDetails(android: details),
+      payload: payload,
+    );
   }
+
+  static Future<void> cancel(int id) => plugin.cancel(id);
 }
 
 class EtaEstimate {
@@ -119,7 +143,7 @@ class EtaEstimate {
     required this.usesPersonalHistory,
     required this.usesStarterData,
   });
-final int minutes;
+  final int minutes;
   final int trainingTripCount;
   final bool usesPersonalHistory;
   final bool usesStarterData;
@@ -210,7 +234,7 @@ class EtaPredictionService {
         );
       }
     }
-if (modeHistory.length >= 2) {
+    if (modeHistory.length >= 2) {
       final personalEstimate = _regressionEstimate(
         distanceKm: distanceKm,
         trips: modeHistory,
@@ -308,8 +332,7 @@ if (modeHistory.length >= 2) {
   }) async {
     try {
       final now = DateTime.now();
-      final uri =
-          Uri.parse('$_mlApiBaseUrl/predict').replace(queryParameters: {
+      final uri = Uri.parse('$_mlApiBaseUrl/predict').replace(queryParameters: {
         'distance_km': distanceKm.toString(),
         'hour': now.hour.toString(),
         'day_of_week': (now.weekday - 1).toString(),
@@ -381,7 +404,8 @@ if (modeHistory.length >= 2) {
         ? values[middle]
         : (values[middle - 1] + values[middle]) / 2;
   }
-static double _maximumPlausibleSpeed(TransportMode mode) => switch (mode) {
+
+  static double _maximumPlausibleSpeed(TransportMode mode) => switch (mode) {
         TransportMode.metro => 120,
         TransportMode.microbus => 100,
         TransportMode.bus => 100,
@@ -442,8 +466,7 @@ class TripRepository extends ChangeNotifier {
     _positionSubscription = LocationService.getPositionStream().listen((pos) {
       if (_activeTrip == null) return;
       _currentPosition = LatLng(pos.latitude, pos.longitude);
-      _currentSpeedMps =
-          pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
+      _currentSpeedMps = pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
 
       final snoozed = _alertSnoozedUntil != null &&
           DateTime.now().isBefore(_alertSnoozedUntil!);
@@ -490,7 +513,8 @@ class TripRepository extends ChangeNotifier {
     GeofenceService.instance.rearm();
     notifyListeners();
   }
-Future<void> endTrip() async {
+
+  Future<void> endTrip() async {
     final trip = _activeTrip;
     if (trip != null) {
       final elapsed = _tripStartedAt == null

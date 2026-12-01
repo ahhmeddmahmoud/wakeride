@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
+import '../../data/services/geocoding_service.dart';
 import '../../data/services/routing_service.dart';
 
 class PlanTripScreen extends StatefulWidget {
@@ -25,8 +26,6 @@ class PlanTripScreen extends StatefulWidget {
 
 class _PlanTripScreenState extends State<PlanTripScreen>
     with SingleTickerProviderStateMixin {
-  static const String _geoapifyApiKey =
-      String.fromEnvironment('GEOAPIFY_API_KEY');
   late final AnimationController _introController;
   final geocoding.Geocoding _geocoder = geocoding.Geocoding(
     locale: const Locale('ar', 'EG'),
@@ -160,21 +159,10 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       debugPrint('Android reverse geocoding failed (${error.runtimeType}).');
     }
 
-    final uri = Uri.https('photon.komoot.io', '/reverse', {
-      'lat': location.latitude.toString(),
-      'lon': location.longitude.toString(),
-      'lang': 'ar',
-    });
     try {
-      final response = await http.get(uri, headers: {
-        'User-Agent': 'WakeRide/1.0 (com.wakeride.wakeride)',
-      }).timeout(const Duration(seconds: 7));
-      if (response.statusCode != 200) return;
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final features = data['features'] as List<dynamic>?;
-      if (features == null || features.isEmpty || !mounted) return;
-      final properties = (features.first as Map<String, dynamic>)['properties']
-          as Map<String, dynamic>;
+      final properties =
+          await GeocodingService.photonReverseProperties(location);
+      if (properties == null || !mounted) return;
       final placeName = _formatPlaceName(properties);
       if (placeName.isNotEmpty) {
         setState(() => _startSearchController.text = placeName);
@@ -215,29 +203,11 @@ class _PlanTripScreenState extends State<PlanTripScreen>
   }
 
   Future<String?> _reverseGeoapify(LatLng location) async {
-    if (_geoapifyApiKey.isEmpty) return null;
-    final uri = Uri.https('api.geoapify.com', '/v1/geocode/reverse', {
-      'lat': location.latitude.toString(),
-      'lon': location.longitude.toString(),
-      'lang': 'ar',
-      'format': 'geojson',
-      'apiKey': _geoapifyApiKey,
-    });
-    try {
-      final response = await http.get(uri).timeout(const Duration(seconds: 7));
-      if (response.statusCode != 200) return null;
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final features = data['features'] as List<dynamic>?;
-      if (features == null || features.isEmpty) return null;
-      final properties = (features.first as Map<String, dynamic>)['properties']
-              as Map<String, dynamic>? ??
-          {};
-      final name = _formatPlaceName(properties);
-      return name.isEmpty ? null : name;
-    } catch (error) {
-      debugPrint('Geoapify reverse geocoding failed (${error.runtimeType}).');
-      return null;
-    }
+    final properties =
+        await GeocodingService.geoapifyReverseProperties(location);
+    if (properties == null) return null;
+    final name = _formatPlaceName(properties);
+    return name.isEmpty ? null : name;
   }
 
   Future<void> _lookupDestinationName(LatLng location, int requestId) async {
@@ -279,21 +249,10 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       debugPrint('Android destination lookup failed (${error.runtimeType}).');
     }
 
-    final uri = Uri.https('photon.komoot.io', '/reverse', {
-      'lat': location.latitude.toString(),
-      'lon': location.longitude.toString(),
-      'lang': 'ar',
-    });
     try {
-      final response = await http.get(uri, headers: {
-        'User-Agent': 'WakeRide/1.0 (com.wakeride.wakeride)',
-      }).timeout(const Duration(seconds: 7));
-      if (response.statusCode != 200) return;
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final features = data['features'] as List<dynamic>?;
-      if (features == null || features.isEmpty) return;
-      final properties = (features.first as Map<String, dynamic>)['properties']
-          as Map<String, dynamic>;
+      final properties =
+          await GeocodingService.photonReverseProperties(location);
+      if (properties == null) return;
       final placeName = _formatPlaceName(properties);
       if (!mounted || requestId != _destinationNameRequestId) return;
       if (placeName.isNotEmpty) {
@@ -418,37 +377,11 @@ class _PlanTripScreenState extends State<PlanTripScreen>
   Future<void> _requestPlaceSuggestions(String query, int requestId) async {
     String? geoapifyFailureMessage;
     String? fallbackFailureMessage;
-    if (_geoapifyApiKey.isNotEmpty) {
-      try {
-        final uri = Uri.https('api.geoapify.com', '/v1/geocode/autocomplete', {
-          'text': query,
-          'lang': 'ar',
-          'limit': '6',
-          'filter': 'countrycode:eg',
-          'format': 'geojson',
-          'apiKey': _geoapifyApiKey,
-        });
-        final response =
-            await http.get(uri).timeout(const Duration(seconds: 8));
-        if (!mounted || requestId != _suggestionRequestId) return;
-        if (response.statusCode != 200) {
-          geoapifyFailureMessage = switch (response.statusCode) {
-            401 ||
-            403 =>
-              'The Geoapify key was rejected. Check the key settings.',
-            429 => 'Place search reached its request limit. Try again shortly.',
-            >= 500 => 'Place search is temporarily unavailable.',
-            _ => 'Place search failed. Try another search.',
-          };
-          throw const FormatException('Place search request failed.');
-        }
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final predictions = (data['features'] as List<dynamic>? ?? [])
-            .map((feature) => <String, dynamic>{
-                  ...(feature as Map<String, dynamic>),
-                  '_source': 'geoapify',
-                })
-            .toList(growable: false);
+    if (GeocodingService.geoapifyApiKey.isNotEmpty) {
+      final result = await GeocodingService.geoapifyAutocomplete(query);
+      if (!mounted || requestId != _suggestionRequestId) return;
+      final predictions = result.predictions;
+      if (predictions != null) {
         setState(() {
           _destSuggestions = predictions;
           _showDestSuggestions = true;
@@ -458,12 +391,9 @@ class _PlanTripScreenState extends State<PlanTripScreen>
               : null;
         });
         return;
-      } catch (error) {
-        if (!mounted || requestId != _suggestionRequestId) return;
-        geoapifyFailureMessage ??=
-            'Geoapify search is unavailable. Check your connection or API key.';
-        debugPrint('Geoapify search failed (${error.runtimeType}).');
       }
+      geoapifyFailureMessage = result.failureMessage ??
+          'Geoapify search is unavailable. Check your connection or API key.';
     }
 
     final uri = Uri.https('photon.komoot.io', '/api', {
@@ -502,10 +432,8 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       try {
         final locations = await _geocoder.locationFromAddress('$query, Egypt');
         for (final location in locations.take(6)) {
-          if (location.latitude < 22 ||
-              location.latitude > 32.2 ||
-              location.longitude < 24.5 ||
-              location.longitude > 36.9) {
+          if (!GeocodingService.isInEgypt(
+              location.latitude, location.longitude)) {
             continue;
           }
           var placeName = query;
@@ -1359,7 +1287,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                             ),
                           ),
                         ),
-                      if (_geoapifyApiKey.isNotEmpty)
+                      if (GeocodingService.geoapifyApiKey.isNotEmpty)
                         Positioned(
                           left: 8,
                           bottom: 8,

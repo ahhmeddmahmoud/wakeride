@@ -53,3 +53,34 @@ app.*.map.json
 # Firebase
 google-services.json
 __pycache__/
+
+# Build output and reports (any build/ folder, including android/build/)
+build/
+**/build/
+
+# Test coverage
+coverage/
+lcov.info
+
+# Logs and scratch files
+*.log
+build_codex.log
+flutter_*.log
+flutter_check.txt
+flutter_*.png
+
+# Flutter tool files
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.dart_tool/
+
+# IDE
+*.iml
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
