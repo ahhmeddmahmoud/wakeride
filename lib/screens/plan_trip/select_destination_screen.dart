@@ -14,10 +14,15 @@ import '../../data/metro_stations.dart';
 import 'trip_setup_screen.dart';
 
 class SelectDestinationScreen extends StatefulWidget {
-  const SelectDestinationScreen({super.key, this.initialTransportMode});
+  const SelectDestinationScreen(
+      {super.key, this.initialTransportMode, this.pickerMode = false});
 
   // Picked on Home; forwarded to Trip Setup (null = Trip Setup default).
   final TransportMode? initialTransportMode;
+
+  // When true, confirm pops with the selected place instead of opening
+  // Trip Setup (used to pick a custom trip start).
+  final bool pickerMode;
 
   @override
   State<SelectDestinationScreen> createState() =>
@@ -610,6 +615,16 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
     final location = _selectedLocation;
     final name = _selectedName;
     if (location == null || name == null) return;
+
+    if (widget.pickerMode) {
+      Navigator.pop(context, <String, dynamic>{
+        'name': name,
+        'subtitle': _selectedSubtitle,
+        'latitude': location.latitude,
+        'longitude': location.longitude,
+      });
+      return;
+    }
 
     Navigator.push(
       context,

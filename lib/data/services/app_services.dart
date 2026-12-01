@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
@@ -117,7 +119,7 @@ class EtaEstimate {
     required this.usesPersonalHistory,
     required this.usesStarterData,
   });
-  final int minutes;
+final int minutes;
   final int trainingTripCount;
   final bool usesPersonalHistory;
   final bool usesStarterData;
@@ -208,7 +210,7 @@ class EtaPredictionService {
         );
       }
     }
-    if (modeHistory.length >= 2) {
+if (modeHistory.length >= 2) {
       final personalEstimate = _regressionEstimate(
         distanceKm: distanceKm,
         trips: modeHistory,
@@ -293,6 +295,50 @@ class EtaPredictionService {
     );
   }
 
+  /// ML model served locally by the FastAPI service in ml_api/. Falls back to
+  /// the on-device estimate when the API is unreachable.
+  static const String _mlApiBaseUrl = 'http://192.168.1.5:8000';
+
+  static Future<EtaEstimate> estimateWithMl({
+    required double distanceKm,
+    required List<TripModel> history,
+    TransportMode transportMode = TransportMode.bus,
+    LatLng? startLocation,
+    LatLng? destinationLocation,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final uri =
+          Uri.parse('$_mlApiBaseUrl/predict').replace(queryParameters: {
+        'distance_km': distanceKm.toString(),
+        'hour': now.hour.toString(),
+        'day_of_week': (now.weekday - 1).toString(),
+      });
+      final response = await http.get(uri).timeout(const Duration(seconds: 3));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final minutes = (data['duration_minutes'] as num).round();
+        if (minutes > 0) {
+          return EtaEstimate(
+            minutes: minutes,
+            trainingTripCount: 0,
+            usesPersonalHistory: false,
+            usesStarterData: false,
+          );
+        }
+      }
+    } catch (_) {
+      // API offline or slow: fall back to the on-device estimate.
+    }
+    return estimate(
+      distanceKm: distanceKm,
+      history: history,
+      transportMode: transportMode,
+      startLocation: startLocation,
+      destinationLocation: destinationLocation,
+    );
+  }
+
   static int? _regressionEstimate({
     required double distanceKm,
     required List<TripModel> trips,
@@ -335,8 +381,7 @@ class EtaPredictionService {
         ? values[middle]
         : (values[middle - 1] + values[middle]) / 2;
   }
-
-  static double _maximumPlausibleSpeed(TransportMode mode) => switch (mode) {
+static double _maximumPlausibleSpeed(TransportMode mode) => switch (mode) {
         TransportMode.metro => 120,
         TransportMode.microbus => 100,
         TransportMode.bus => 100,
@@ -397,7 +442,8 @@ class TripRepository extends ChangeNotifier {
     _positionSubscription = LocationService.getPositionStream().listen((pos) {
       if (_activeTrip == null) return;
       _currentPosition = LatLng(pos.latitude, pos.longitude);
-      _currentSpeedMps = pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
+      _currentSpeedMps =
+          pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
 
       // نوصّل الموقع لخدمة التنبيه (هي مش بتفتح ستريم لوحدها).
       GeofenceService.instance.handlePosition(pos);
@@ -416,8 +462,7 @@ class TripRepository extends ChangeNotifier {
           !snoozed) {
         _alertTriggered = true;
         _hasAlertedForActiveTrip = true;
-        unawaited(AlarmService.startAlarm(
-            sound: trip.alertSound, vibration: trip.alertVibration));
+        unawaited(AlarmService.startAlarm(sound: trip.alertSound, vibration: trip.alertVibration));
         NotificationService.showWakeUpNotification(
           title: "Approaching Your Destination!",
           body:
@@ -444,8 +489,7 @@ class TripRepository extends ChangeNotifier {
     _alertSnoozedUntil = DateTime.now().add(const Duration(minutes: 2));
     notifyListeners();
   }
-
-  Future<void> endTrip() async {
+Future<void> endTrip() async {
     final trip = _activeTrip;
     if (trip != null) {
       final elapsed = _tripStartedAt == null

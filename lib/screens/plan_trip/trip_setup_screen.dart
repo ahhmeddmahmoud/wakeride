@@ -13,6 +13,7 @@ import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
 import '../../data/services/geofence_service.dart';
 import '../../data/services/user_prefs_service.dart';
+import 'select_destination_screen.dart';
 
 class TripSetupScreen extends StatefulWidget {
   const TripSetupScreen({
@@ -80,6 +81,24 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       _loadCurrentLocation();
     }
     _fetchTripHistory();
+  }
+
+  Future<void> _changeStart() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const SelectDestinationScreen(pickerMode: true),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _startName = result['name'] as String? ?? 'Selected place';
+      _startLocation = LatLng(
+        (result['latitude'] as num).toDouble(),
+        (result['longitude'] as num).toDouble(),
+      );
+      _hasCurrentLocation = true;
+    });
   }
 
   Future<void> _loadCurrentLocation() async {
@@ -310,7 +329,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     final localOnlyTrips = tripRepo.trips
         .where((trip) => !_userTripHistory.any((saved) => saved.id == trip.id));
     final combinedHistory = [..._userTripHistory, ...localOnlyTrips];
-    final etaEstimate = EtaPredictionService.estimate(
+    final etaEstimate = await EtaPredictionService.estimateWithMl(
       distanceKm: distanceKm > 0 ? distanceKm : 1.0,
       history: combinedHistory,
       transportMode: _selectedTransportMode,
@@ -597,6 +616,63 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Start card
+                    Text('Start',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.darkNavy)),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 20,
+                            backgroundColor: AppColors.secondary,
+                            child: const Icon(Icons.my_location_rounded,
+                                color: AppColors.primary, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _startName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                      color: AppColors.darkNavy),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Current location by default',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.secondaryText),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _changeStart,
+                            child: const Text('Change'),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 24),
 

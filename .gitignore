@@ -52,3 +52,4 @@ app.*.map.json
 .widget_preview/
 # Firebase
 google-services.json
+__pycache__/
