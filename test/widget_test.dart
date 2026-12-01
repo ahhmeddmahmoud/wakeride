@@ -1,0 +1,22 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:wakeride/main.dart';
+import 'package:wakeride/data/services/app_services.dart';
+import 'package:wakeride/core/theme/theme_controller.dart';
+
+void main() {
+  testWidgets('WakeRide app initial render smoke test',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => TripRepository()),
+          ChangeNotifierProvider(create: (_) => ThemeController()),
+        ],
+        child: const WakeRideApp(),
+      ),
+    );
+
+    expect(find.text('WakeRide'), findsOneWidget);
+  });
+}
