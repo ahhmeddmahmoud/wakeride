@@ -61,6 +61,8 @@ class GeofenceService {
     required double lng,
     required String name,
     double radiusMeters = 500,
+    double? startLat,
+    double? startLng,
   }) async {
     await init();
     final allowed = await ensureLocationPermission();
@@ -74,10 +76,27 @@ class GeofenceService {
 
     _tracking = true;
 
-    // آخر موقع معروف: بيخلّي التنبيه يشتغل على طول من غير ما نستنى GPS
+    // Don't feed the last known position when the trip start is already
+    // inside the alert radius (it would fire instantly).
+    final startInsideRadius = startLat != null &&
+        startLng != null &&
+        distanceMeters(startLat, startLng, lat, lng) <= radiusMeters;
+    if (startInsideRadius) {
+      debugPrint('Geofence: trip start is inside the alert radius, '
+          'skipping the last known position.');
+      return true;
+    }
+
+    // آخر موقع معروف: بيخلّي التنبيه يشتغل على طول من غير ما نستنى GPS.
+    // بس بنتجاهله لو أقدم من دقيقة (موقع قديم ممكن يطلع تنبيه غلط).
     final last = await Geolocator.getLastKnownPosition();
     if (last != null) {
-      handlePosition(last);
+      final age = DateTime.now().difference(last.timestamp);
+      if (age <= const Duration(seconds: 60)) {
+        handlePosition(last);
+      } else {
+        debugPrint('Geofence: ignoring a stale last known position.');
+      }
     }
 
     return true;
@@ -95,9 +114,21 @@ class GeofenceService {
     }
   }
 
+  /// بعد الـ snooze: نسمح للتنبيه إنه يطلع تاني.
+  void rearm() {
+    _alerted = false;
+  }
+
   Future<void> stop() async {
     _tracking = false;
     _alerted = false;
+    // Remove the ongoing alert notification (id 1) so it does not stay stuck
+    // after the trip ends.
+    try {
+      await _notifications.cancel(1);
+    } catch (_) {
+      // Nothing to cancel if the plugin was never initialized.
+    }
   }
 
   Future<void> _showWakeAlert(double remainingMeters) async {

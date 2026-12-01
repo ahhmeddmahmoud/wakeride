@@ -58,6 +58,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
   LatLng? _startLocation;
   String _startName = 'Current Location';
   bool _hasCurrentLocation = false;
+  // true when the start was picked by the user (or pinned to a station).
+  bool _hasCustomStart = false;
 
   List<TripModel> _userTripHistory = [];
 
@@ -77,6 +79,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       _startLocation = widget.initialStartLocation;
       _startName = widget.initialStartName ?? 'Metro Station';
       _hasCurrentLocation = true;
+      _hasCustomStart = true;
     } else {
       _loadCurrentLocation();
     }
@@ -98,6 +101,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         (result['longitude'] as num).toDouble(),
       );
       _hasCurrentLocation = true;
+      _hasCustomStart = true;
     });
   }
 
@@ -402,6 +406,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         lng: widget.destinationLocation.longitude,
         name: widget.destinationName,
         radiusMeters: _selectedRadiusMeters,
+        startLat: _startLocation!.latitude,
+        startLng: _startLocation!.longitude,
       ));
 
       if (!mounted) return;
@@ -657,7 +663,9 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Current location by default',
+                                  _hasCustomStart
+                                      ? 'Custom start point'
+                                      : 'Current location',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

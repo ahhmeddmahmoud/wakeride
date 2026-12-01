@@ -445,8 +445,11 @@ class TripRepository extends ChangeNotifier {
       _currentSpeedMps =
           pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
 
-      // نوصّل الموقع لخدمة التنبيه (هي مش بتفتح ستريم لوحدها).
-      GeofenceService.instance.handlePosition(pos);
+      final snoozed = _alertSnoozedUntil != null &&
+          DateTime.now().isBefore(_alertSnoozedUntil!);
+
+      // نوصّل الموقع لخدمة التنبيه (هي اللي بتطلع الإشعار). مش بنوصله وقت الـ snooze.
+      if (!snoozed) GeofenceService.instance.handlePosition(pos);
 
       double distanceInMeters = Geolocator.distanceBetween(
         pos.latitude,
@@ -455,19 +458,15 @@ class TripRepository extends ChangeNotifier {
         _activeTrip!.destinationLocation.longitude,
       );
 
-      final snoozed = _alertSnoozedUntil != null &&
-          DateTime.now().isBefore(_alertSnoozedUntil!);
+      // الإشعار بيطلع من GeofenceService بس. هنا بنشغل الصوت والاهتزاز مرة
+      // واحدة ونرفع العلم اللي بيفتح شاشة التنبيه.
       if (distanceInMeters <= _activeTrip!.alertRadiusMeters &&
           !_hasAlertedForActiveTrip &&
           !snoozed) {
         _alertTriggered = true;
         _hasAlertedForActiveTrip = true;
-        unawaited(AlarmService.startAlarm(sound: trip.alertSound, vibration: trip.alertVibration));
-        NotificationService.showWakeUpNotification(
-          title: "Approaching Your Destination!",
-          body:
-              "You are within ${_activeTrip!.alertRadiusMeters.toInt()}m of ${_activeTrip!.destinationName}. Get ready to get off!",
-        );
+        unawaited(AlarmService.startAlarm(
+            sound: trip.alertSound, vibration: trip.alertVibration));
         notifyListeners();
       }
       notifyListeners();
@@ -487,6 +486,8 @@ class TripRepository extends ChangeNotifier {
     _alertTriggered = false;
     _hasAlertedForActiveTrip = false;
     _alertSnoozedUntil = DateTime.now().add(const Duration(minutes: 2));
+    // نجهّز خدمة التنبيه عشان تطلع الإشعار تاني بعد الـ snooze.
+    GeofenceService.instance.rearm();
     notifyListeners();
   }
 Future<void> endTrip() async {
@@ -512,6 +513,8 @@ Future<void> endTrip() async {
         distanceKm: trip.distanceKm,
         isCompleted: true,
         transportMode: trip.transportMode,
+        alertSound: trip.alertSound,
+        alertVibration: trip.alertVibration,
       );
       _trips.insert(0, completedTrip);
       _lastCompletedTrip = completedTrip;
@@ -523,12 +526,31 @@ Future<void> endTrip() async {
               .doc(user.uid)
               .collection('trips')
               .doc(trip.id)
-              .update({
+              .set({
+            // merge: true so the completed trip is saved even if the
+            // start-of-trip write failed.
+            'id': trip.id,
+            'title': trip.title,
+            'startLocationName': trip.startLocationName,
+            'destinationName': trip.destinationName,
+            'transportMode': trip.transportMode.name,
+            'startLatitude': trip.startLocation.latitude,
+            'startLongitude': trip.startLocation.longitude,
+            'destLatitude': trip.destinationLocation.latitude,
+            'destLongitude': trip.destinationLocation.longitude,
+            'alertRadiusMeters': trip.alertRadiusMeters,
+            'dateTime': Timestamp.fromDate(trip.dateTime),
+            'distanceKm': trip.distanceKm,
+            'alertSound': trip.alertSound,
+            'alertVibration': trip.alertVibration,
+            // predictedMinutes = the ETA shown at trip start (ML or fallback).
+            // durationMinutes = the measured trip time.
+            'predictedMinutes': trip.durationMinutes,
             'isCompleted': true,
             'status': 'completed',
             'durationMinutes': completedTrip.durationMinutes,
             'endedAt': FieldValue.serverTimestamp(),
-          });
+          }, SetOptions(merge: true));
         } catch (error) {
           debugPrint('Trip completion write failed (${error.runtimeType}).');
         }

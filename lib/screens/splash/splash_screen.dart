@@ -20,8 +20,13 @@ class _SplashScreenState extends State<SplashScreen> {
   Future<void> _checkLogin() async {
     await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
-    if (FirebaseAuth.instance.currentUser != null) {
-      Navigator.pushReplacementNamed(context, '/home');
+    try {
+      if (FirebaseAuth.instance.currentUser != null) {
+        Navigator.pushReplacementNamed(context, '/home');
+      }
+    } catch (_) {
+      // Firebase is not initialized (for example in widget tests): stay on
+      // the splash screen.
     }
   }
 

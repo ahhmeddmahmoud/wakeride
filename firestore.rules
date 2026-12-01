@@ -1,0 +1,18 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Each user can read and write only their own document.
+    match /users/{userId} {
+      allow read, write: if request.auth != null &&
+        (request.auth.uid == userId || request.auth.token.email == userId);
+
+      // One-level subcollections (trips, savedTrips, ...) under the same user.
+      match /{subCollection}/{docId} {
+        allow read, write: if request.auth != null &&
+          (request.auth.uid == userId || request.auth.token.email == userId);
+      }
+    }
+  }
+}

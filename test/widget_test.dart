@@ -17,6 +17,9 @@ void main() {
       ),
     );
 
+    // Let the splash screen's 900 ms timer finish so no timer stays pending.
+    await tester.pump(const Duration(seconds: 1));
+
     expect(find.text('WakeRide'), findsOneWidget);
   });
 }
