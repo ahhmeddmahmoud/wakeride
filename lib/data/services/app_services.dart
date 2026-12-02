@@ -151,7 +151,8 @@ class EtaEstimate {
 
 class EtaPredictionService {
   /// Learns from completed trips on-device: repeated routes use the recent
-  /// median, then same-mode trips use linear regression, then a typical speed.
+  /// median, then same-mode trips use linear regression, then a typical
+  /// average trip speed for the mode.
   static EtaEstimate estimate({
     required double distanceKm,
     required List<TripModel> history,
@@ -178,17 +179,6 @@ class EtaPredictionService {
             trip.distanceKm / (trip.durationMinutes / 60) <=
                 _maximumPlausibleSpeed(transportMode))
         .toList();
-    final starterHistory = history
-        .where((trip) =>
-            trip.transportMode == transportMode &&
-            trip.isCompleted &&
-            trip.isStarterData &&
-            trip.distanceKm > 0 &&
-            trip.durationMinutes > 0 &&
-            trip.distanceKm / (trip.durationMinutes / 60) <=
-                _maximumPlausibleSpeed(transportMode))
-        .toList();
-
     if (startLocation != null && destinationLocation != null) {
       const routeMatchMeters = 350.0;
       const distance = Distance();
@@ -268,44 +258,15 @@ class EtaPredictionService {
       }
     }
 
-    final bootstrapHistory = [...starterHistory, ...modeHistory];
-    if (bootstrapHistory.length >= 2) {
-      final bootstrapEstimate = _regressionEstimate(
-        distanceKm: distanceKm,
-        trips: bootstrapHistory,
-        transportMode: transportMode,
-      );
-      if (bootstrapEstimate != null) {
-        return EtaEstimate(
-          minutes: bootstrapEstimate,
-          trainingTripCount: bootstrapHistory.length,
-          usesPersonalHistory: false,
-          usesStarterData: true,
-        );
-      }
-      final medianSpeed = _median(bootstrapHistory
-          .map((trip) => trip.distanceKm / (trip.durationMinutes / 60))
-          .toList());
-      if (medianSpeed > 0) {
-        final minimum = TripModel.minimumPlausibleDurationMinutes(
-          distanceKm,
-          transportMode,
-        );
-        return EtaEstimate(
-          minutes: (distanceKm / medianSpeed * 60)
-              .round()
-              .clamp(minimum, minimum > 240 ? minimum : 240)
-              .toInt(),
-          trainingTripCount: bootstrapHistory.length,
-          usesPersonalHistory: false,
-          usesStarterData: true,
-        );
-      }
-    }
-
+    // No synthetic starter curve: the old starter samples were city-speed
+    // (~20 km/h) and are already being deleted from Firestore by the
+    // profile cleanup. A cold start uses a typical average trip speed
+    // instead, then real completed trips take over above.
     final speedKmH = switch (transportMode) {
       TransportMode.metro => 32.0,
-      TransportMode.microbus => 22.0,
+      // Egyptian microbus average including stops: ~40 km/h on
+      // highway routes, which is where it is mostly used.
+      TransportMode.microbus => 40.0,
       TransportMode.bus => 20.0,
       TransportMode.tram => 18.0,
       TransportMode.train => 50.0,
@@ -405,13 +366,16 @@ class EtaPredictionService {
         : (values[middle - 1] + values[middle]) / 2;
   }
 
+  /// Maximum believable AVERAGE speed for a whole trip, stops and traffic
+  /// included. Trips faster than this are tests or GPS glitches and must
+  /// not teach the estimator.
   static double _maximumPlausibleSpeed(TransportMode mode) => switch (mode) {
-        TransportMode.metro => 120,
-        TransportMode.microbus => 100,
-        TransportMode.bus => 100,
-        TransportMode.tram => 70,
-        TransportMode.train => 180,
-        TransportMode.other => 120,
+        TransportMode.metro => 90,
+        TransportMode.microbus => 80,
+        TransportMode.bus => 70,
+        TransportMode.tram => 50,
+        TransportMode.train => 160,
+        TransportMode.other => 80,
       };
 }
 
@@ -529,11 +493,10 @@ class TripRepository extends ChangeNotifier {
         destinationLocation: trip.destinationLocation,
         alertRadiusMeters: trip.alertRadiusMeters,
         dateTime: trip.dateTime,
-        durationMinutes: TripModel.realisticDurationMinutes(
-          durationMinutes: elapsed > 0 ? elapsed : 1,
-          distanceKm: trip.distanceKm,
-          transportMode: trip.transportMode,
-        ),
+        // Record what really happened, even a 2-minute test. Plausibility
+        // is enforced when LEARNING from history (see _maximumPlausibleSpeed),
+        // not by inflating the stored trip.
+        durationMinutes: (elapsed > 0 ? elapsed : 1).clamp(1, 1440).toInt(),
         distanceKm: trip.distanceKm,
         isCompleted: true,
         transportMode: trip.transportMode,

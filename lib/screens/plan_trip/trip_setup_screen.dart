@@ -23,6 +23,7 @@ class TripSetupScreen extends StatefulWidget {
     this.initialTransportMode,
     this.initialStartName,
     this.initialStartLocation,
+    this.initialRadiusMeters,
   });
 
   final String destinationName;
@@ -30,9 +31,12 @@ class TripSetupScreen extends StatefulWidget {
   final LatLng destinationLocation;
   // From Home's transport chips; null keeps the default (bus).
   final TransportMode? initialTransportMode;
-  // Metro station chosen as the trip origin; null = device GPS (as before).
+  // Origin pinned (metro station or a saved trip's start);
+  // null = device GPS (as before).
   final String? initialStartName;
   final LatLng? initialStartLocation;
+  // Saved trip's alert radius; null keeps the default from preferences.
+  final double? initialRadiusMeters;
 
   @override
   State<TripSetupScreen> createState() => _TripSetupScreenState();
@@ -70,6 +74,10 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     // Home's transport chip (Metro/Microbus) wins over the bus default.
     if (widget.initialTransportMode != null) {
       _selectedTransportMode = widget.initialTransportMode!;
+    }
+    // A saved trip's radius wins over the preference default.
+    if (widget.initialRadiusMeters != null) {
+      _selectedRadiusMeters = widget.initialRadiusMeters!;
     }
     if (widget.initialStartLocation != null) {
       // Origin pinned to a metro station instead of the device GPS.
@@ -439,6 +447,14 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     );
   }
 
+  String _radiusLabel(double meters) {
+    if (meters >= 1000) {
+      final km = meters / 1000;
+      return km == km.roundToDouble() ? '${km.toInt()} km' : '$km km';
+    }
+    return '${meters.round()} m';
+  }
+
   Widget _buildRadiusOption(double radius, String label) {
     final isSelected = _selectedRadiusMeters == radius;
     return Expanded(
@@ -751,6 +767,16 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                         _buildRadiusOption(500, '500 m'),
                         const SizedBox(width: 10),
                         _buildRadiusOption(200, '200 m'),
+                        // A saved trip can hold a radius outside the three
+                        // presets; show it as a fourth selected chip so the
+                        // value on screen matches what will be used.
+                        if (_selectedRadiusMeters != 1000 &&
+                            _selectedRadiusMeters != 500 &&
+                            _selectedRadiusMeters != 200) ...[
+                          const SizedBox(width: 10),
+                          _buildRadiusOption(_selectedRadiusMeters,
+                              _radiusLabel(_selectedRadiusMeters)),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 24),

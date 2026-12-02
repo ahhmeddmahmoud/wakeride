@@ -1,0 +1,13 @@
+{
+  "features": [
+    "distance_km",
+    "hour",
+    "day_of_week",
+    "mode_MOTO",
+    "mode_SHARED",
+    "mode_UberX",
+    "mode_other"
+  ],
+  "target": "duration (minutes)",
+  "note": "Send features in exactly this order. mode is one-hot: UberX / MOTO / SHARED / other."
+}
