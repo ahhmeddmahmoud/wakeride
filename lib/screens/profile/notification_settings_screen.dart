@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/alarm_tone.dart';
 import '../../data/services/alarm_service.dart';
@@ -112,7 +113,6 @@ class _NotificationSettingsScreenState
           decoration: BoxDecoration(
             color: AppColors.cardBg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _strongBorder),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,10 +137,6 @@ class _NotificationSettingsScreenState
     );
   }
 
-  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
-  static Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
-
   Widget _toggleRow({
     required IconData icon,
     required String title,
@@ -149,42 +145,38 @@ class _NotificationSettingsScreenState
     required ValueChanged<bool> onChanged,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.secondary,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: AppColors.primaryInk),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.darkNavy,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SoftCard(
+        minHeight: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: AppColors.primaryInk),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.darkNavy,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style:
-                      TextStyle(fontSize: 12, color: AppColors.secondaryText),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.secondaryText),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Switch(value: value, onChanged: onChanged),
-        ],
+            Switch(value: value, onChanged: onChanged),
+          ],
+        ),
       ),
     );
   }
@@ -195,54 +187,18 @@ class _NotificationSettingsScreenState
     final prefs = context.watch<UserPrefsService>();
 
     return Scaffold(
-      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
-      backgroundColor:
-          AppColors.isDarkMode ? AppColors.background : Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.maybePop(context),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.cardBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: _strongBorder),
-                        ),
-                        child: Icon(Icons.arrow_back_ios_new_rounded,
-                            size: 18, color: AppColors.darkNavy),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        'Notification Settings',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkNavy,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 8, 16, 0),
+              child: AppBackHeader(title: 'Notification Settings'),
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -254,34 +210,26 @@ class _NotificationSettingsScreenState
                           color: AppColors.secondaryText),
                     ),
                     const SizedBox(height: 16),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.cardBg,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: _strongBorder),
-                      ),
-                      child: Column(
-                        children: [
-                          _toggleRow(
-                            icon: Icons.volume_up_rounded,
-                            title: 'Alarm Sound',
-                            subtitle:
-                                'Play the alarm sound when you approach your stop',
-                            value: prefs.notifSoundEnabled,
-                            onChanged: prefs.setNotifSoundEnabled,
-                          ),
-                          Divider(height: 1, color: AppColors.border),
-                          _toggleRow(
-                            icon: Icons.vibration_rounded,
-                            title: 'Alarm Vibration',
-                            subtitle: 'Vibrate when you approach your stop',
-                            value: prefs.notifVibrationEnabled,
-                            onChanged: prefs.setNotifVibrationEnabled,
-                          ),
-                        ],
-                      ),
+                    Column(
+                      children: [
+                        _toggleRow(
+                          icon: Icons.volume_up_rounded,
+                          title: 'Alarm Sound',
+                          subtitle:
+                              'Play the alarm sound when you approach your stop',
+                          value: prefs.notifSoundEnabled,
+                          onChanged: prefs.setNotifSoundEnabled,
+                        ),
+                        _toggleRow(
+                          icon: Icons.vibration_rounded,
+                          title: 'Alarm Vibration',
+                          subtitle: 'Vibrate when you approach your stop',
+                          value: prefs.notifVibrationEnabled,
+                          onChanged: prefs.setNotifVibrationEnabled,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 6),
                     _toneCard(prefs),
                     if (!prefs.notifSoundEnabled)
                       Padding(
@@ -294,12 +242,12 @@ class _NotificationSettingsScreenState
                       ),
                     if (!prefs.notifSoundEnabled &&
                         !prefs.notifVibrationEnabled)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
                         child: Text(
                           'Both are off - the wake-up alarm will stay silent.',
-                          style: TextStyle(
-                              fontSize: 13, color: AppColors.alertRed),
+                          style:
+                              TextStyle(fontSize: 13, color: AppColors.alert),
                         ),
                       ),
                   ],

@@ -36,16 +36,32 @@ dev_dependencies:
   flutter_lints: ^3.0.0
   flutter_native_splash: ^2.4.0
 
+  firebase_core_platform_interface: any
 flutter:
   uses-material-design: true
   assets:
     - assets/sounds/
     - assets/images/
 
+  fonts:
+    - family: IBMPlexSansArabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
+          weight: 700
+
 flutter_native_splash:
-  color: "#141A33"
+  # Day: white with the navy mark. Night: navy with the light-blue mark.
+  color: "#FFFFFF"
   image: assets/images/wakeride_splash.png
+  color_dark: "#0F1B33"
+  image_dark: assets/images/wakeride_splash_dark.png
   android_12:
-    color: "#141A33"
+    color: "#FFFFFF"
     image: assets/images/wakeride_splash.png
+    color_dark: "#0F1B33"
+    image_dark: assets/images/wakeride_splash_dark.png
   web: false

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import 'play_saved_trip.dart';
 
@@ -14,17 +15,6 @@ class SavedTripsScreen extends StatefulWidget {
 }
 
 class _SavedTripsScreenState extends State<SavedTripsScreen> {
-  // Same pin colours as the Saved Trips list on Home.
-  static List<Color> get _pinColors => [
-    AppColors.pinOrange,
-    AppColors.primaryInk,
-    AppColors.pinGreen,
-  ];
-
-  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
-  Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
-
   // The stream lives in a field so rebuilds (like a dark-mode toggle)
   // do not restart the Firestore listener and flicker the spinner.
   Stream<QuerySnapshot<Map<String, dynamic>>>? _tripsStream;
@@ -100,10 +90,9 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
         'Route';
     // "Microbus · ميكروباص" → "Microbus" (لغة واحدة، زي الهوم)
     final modeLabel = rawMode.split('·').first.trim();
-    final pinColor = _pinColors[index % _pinColors.length];
 
     final nameStyle = TextStyle(
-      fontSize: 14,
+      fontSize: 15,
       fontWeight: FontWeight.w600,
       color: AppColors.darkNavy,
     );
@@ -114,7 +103,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
       color: AppColors.cardBg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: _strongBorder),
+        side: BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -124,14 +113,21 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
           padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
-              Icon(Icons.location_on_rounded, color: pinColor, size: 22),
+              Icon(Icons.location_on_outlined,
+                  color: AppColors.primaryInk, size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // الاسمين منفصلين مع سهم بينهم عشان اتجاه السهم ما
-                    // يتلخبطش مع النص العربي (RTL)
+                    // الوجهة في سطر لوحدها، عشان اتجاه النص العربي ما يتلخبطش
+                    Text(
+                      destination,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: nameStyle,
+                    ),
+                    const SizedBox(height: 2),
                     Row(
                       children: [
                         Flexible(
@@ -139,48 +135,31 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                             start,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: nameStyle,
+                            style: TextStyle(
+                                fontSize: 12, color: AppColors.secondaryText),
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 14,
-                            color: AppColors.secondaryText,
-                          ),
-                        ),
-                        Flexible(
-                          child: Text(
-                            destination,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: nameStyle,
-                          ),
+                        Text(
+                          ' · $modeLabel',
+                          maxLines: 1,
+                          style: TextStyle(
+                              fontSize: 12, color: AppColors.secondaryText),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      modeLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 12, color: AppColors.secondaryText),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               Container(
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.primaryInk, width: 1.5),
+                  color: AppColors.background,
                 ),
                 child: Icon(Icons.play_arrow_rounded,
-                    color: AppColors.primaryInk, size: 20),
+                    color: AppColors.primaryInk, size: 24),
               ),
               PopupMenuButton<String>(
                 tooltip: 'Saved trip options',
@@ -207,61 +186,30 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     final stream = _stream;
 
     return Scaffold(
-      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
-      backgroundColor:
-          AppColors.isDarkMode ? AppColors.background : Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header: نفس مقاسات هيدر الهوم والسجل (فوق 20، ارتفاع 40)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Row(
-                  children: [
-                    // This screen is also a Home tab; only show the back
-                    // arrow when there is a page to go back to.
-                    if (Navigator.canPop(context)) ...[
-                      GestureDetector(
-                        onTap: () => Navigator.maybePop(context),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.cardBg,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _strongBorder),
-                          ),
-                          child: Icon(Icons.arrow_back_ios_new_rounded,
-                              size: 18, color: AppColors.darkNavy),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                    ],
-                    Expanded(
-                      child: Text(
-                        'Saved Trips',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkNavy,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () =>
-                          Navigator.pushNamed(context, '/select_destination'),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add'),
-                    ),
-                  ],
+              padding: EdgeInsets.fromLTRB(
+                  Navigator.canPop(context) ? 8 : 20, 8, 16, 0),
+              child: AppBackHeader(
+                title: 'Saved Trips',
+                // This screen is also a Home tab; only show the back
+                // arrow when there is a page to go back to.
+                showBack: Navigator.canPop(context),
+                trailing: FilledButton.icon(
+                  onPressed: () =>
+                      Navigator.pushNamed(context, '/select_destination'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add'),
                 ),
               ),
             ),
@@ -315,7 +263,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                           );
                         }
                         return ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                           itemCount: docs.length,
                           separatorBuilder: (_, __) =>
                               const SizedBox(height: 10),

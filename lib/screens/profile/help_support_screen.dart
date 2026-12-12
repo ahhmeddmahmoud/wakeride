@@ -2,16 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 
 class HelpSupportScreen extends StatelessWidget {
   const HelpSupportScreen({super.key});
 
   static const String _supportEmail = 'ahmedsaada500@gmail.com';
-
-  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
-  static Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   Future<void> _sendEmail(BuildContext context, {String? subject}) async {
     final uri = Uri(
@@ -37,19 +34,13 @@ class HelpSupportScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.cardBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _strongBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.secondary,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: AppColors.primaryInk),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 22, color: AppColors.primaryInk),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -59,7 +50,7 @@ class HelpSupportScreen extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: AppColors.darkNavy,
                   ),
@@ -86,29 +77,20 @@ class HelpSupportScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.cardBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _strongBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.secondary,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.mail_outline_rounded,
-                    size: 18, color: AppColors.primaryInk),
-              ),
+              Icon(Icons.mail_outline_rounded,
+                  size: 22, color: AppColors.primaryInk),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'Contact Us',
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: AppColors.darkNavy,
                   ),
@@ -118,7 +100,7 @@ class HelpSupportScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Padding(
-            padding: const EdgeInsets.only(left: 48),
+            padding: const EdgeInsets.only(left: 34),
             child: Text(
               'Questions or feedback? Reach the developer directly by email.',
               style: TextStyle(
@@ -128,7 +110,7 @@ class HelpSupportScreen extends StatelessWidget {
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            height: 46,
+            height: 56,
             child: ElevatedButton.icon(
               onPressed: () => _sendEmail(context),
               icon: const Icon(Icons.mail_rounded, size: 18),
@@ -141,7 +123,7 @@ class HelpSupportScreen extends StatelessWidget {
                 foregroundColor: AppColors.onPrimary,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                 ),
               ),
             ),
@@ -149,7 +131,7 @@ class HelpSupportScreen extends StatelessWidget {
           const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
-            height: 46,
+            height: 56,
             child: OutlinedButton.icon(
               onPressed: () =>
                   _sendEmail(context, subject: 'WakeRide - Problem Report'),
@@ -180,52 +162,18 @@ class HelpSupportScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     context.watch<ThemeController>(); // rebuild on dark mode toggle
     return Scaffold(
-      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
-      backgroundColor:
-          AppColors.isDarkMode ? AppColors.background : Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.maybePop(context),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.cardBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: _strongBorder),
-                        ),
-                        child: Icon(Icons.arrow_back_ios_new_rounded,
-                            size: 18, color: AppColors.darkNavy),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        'Help & Support',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkNavy,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 8, 16, 0),
+              child: AppBackHeader(title: 'Help & Support'),
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                 child: Column(
                   children: [
                     _section(
@@ -242,7 +190,7 @@ class HelpSupportScreen extends StatelessWidget {
                           '2. In Trip Setup, pick your transport, how far '
                           'before the stop you want the alarm, and the alert '
                           'type, then tap Start Trip.\n'
-                          '3. The dark tracking screen shows your remaining '
+                          '3. The tracking screen shows your remaining '
                           'distance, ETA and speed live.\n'
                           '4. Inside the alert distance, the wake-up alarm '
                           'rings. You can snooze it for 2 minutes or end the '

@@ -311,9 +311,9 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
     }
     if (!mounted || requestId != _requestId) return;
     if (_myLocation != null) {
-      deviceResults.sort((a, b) =>
-          (_metersFromMe(_suggestionLatLng(a)) ?? double.infinity).compareTo(
-              _metersFromMe(_suggestionLatLng(b)) ?? double.infinity));
+      deviceResults.sort((a, b) => (_metersFromMe(_suggestionLatLng(a)) ??
+              double.infinity)
+          .compareTo(_metersFromMe(_suggestionLatLng(b)) ?? double.infinity));
     }
     setState(() {
       _suggestions = deviceResults;
@@ -399,7 +399,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
   Future<void> _lookupPinnedName(LatLng point) async {
     String found = '';
     try {
-      final properties = await GeocodingService.geoapifyReverseProperties(point);
+      final properties =
+          await GeocodingService.geoapifyReverseProperties(point);
       if (properties != null) {
         found = <String?>[
           properties['name'] as String?,
@@ -417,10 +418,12 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       // No Geoapify key or no result: try Photon (OpenStreetMap), which
       // needs no key.
       try {
-        final properties = await GeocodingService.photonReverseProperties(point);
+        final properties =
+            await GeocodingService.photonReverseProperties(point);
         if (properties != null) {
           found = <String?>[
-            (properties['name'] as String?) ?? (properties['street'] as String?),
+            (properties['name'] as String?) ??
+                (properties['street'] as String?),
             properties['district'] as String?,
             properties['city'] as String?,
           ]
@@ -521,8 +524,12 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                 onTap: (_, point) => _onMapTap(point),
               ),
               children: [
+                // Esri Gray Canvas (light / dark) follows the app theme.
                 TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  urlTemplate: AppColors.isDarkMode
+                      ? 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+                      : 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                  maxZoom: 16,
                   userAgentPackageName: 'com.wakeride.wakeride',
                   tileProvider: NetworkTileProvider(
                     headers: {
@@ -563,13 +570,12 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                               decoration: BoxDecoration(
                                 color: AppColors.cardBg,
                                 borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: AppColors.border),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.location_on_rounded,
-                                      color: AppColors.alertRed, size: 14),
+                                  Icon(Icons.location_on_rounded,
+                                      color: AppColors.alert, size: 14),
                                   const SizedBox(width: 4),
                                   Flexible(
                                     child: Text(
@@ -585,8 +591,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                 ],
                               ),
                             ),
-                            const Icon(Icons.location_on_rounded,
-                                color: AppColors.alertRed, size: 34),
+                            Icon(Icons.location_on_rounded,
+                                color: AppColors.alert, size: 34),
                           ],
                         ),
                       ),
@@ -595,12 +601,17 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                 MediaQuery.withClampedTextScaling(
                   maxScaleFactor: 1,
                   child: SimpleAttributionWidget(
-                  source: const Text('OpenStreetMap contributors'),
-                  onTap: () => launchUrl(
-                    Uri.parse('https://www.openstreetmap.org/copyright'),
-                    mode: LaunchMode.externalApplication,
+                    source: Text(
+                      'Esri, © OpenStreetMap contributors',
+                      style: TextStyle(
+                          color: AppColors.secondaryText, fontSize: 11),
+                    ),
+                    backgroundColor: AppColors.cardBg.withValues(alpha: 0.8),
+                    onTap: () => launchUrl(
+                      Uri.parse('https://www.openstreetmap.org/copyright'),
+                      mode: LaunchMode.externalApplication,
+                    ),
                   ),
-                ),
                 ),
               ],
             ),
@@ -619,28 +630,29 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                   children: [
                     Row(
                       children: [
-                        Semantics(button: true, label: 'Back', child: GestureDetector(
-                          onTap: () => Navigator.maybePop(context),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: AppColors.cardBg,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: AppColors.border),
-                              boxShadow: shadow,
-                            ),
-                            child: Icon(Icons.arrow_back_ios_new_rounded,
-                                size: 18, color: AppColors.darkNavy),
-                          ),
-                        )),
+                        Semantics(
+                            button: true,
+                            label: 'Back',
+                            child: GestureDetector(
+                              onTap: () => Navigator.maybePop(context),
+                              child: Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: AppColors.cardBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  boxShadow: shadow,
+                                ),
+                                child: Icon(Icons.arrow_back_ios_new_rounded,
+                                    size: 18, color: AppColors.darkNavy),
+                              ),
+                            )),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Container(
                             decoration: BoxDecoration(
                               color: AppColors.cardBg,
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: AppColors.border),
                               boxShadow: shadow,
                             ),
                             child: TextField(
@@ -651,7 +663,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                     'Search destination, e.g. Ramses Station',
                                 hintStyle: TextStyle(
                                     color: AppColors.secondaryText,
-                                    fontSize: 14),
+                                    fontSize: 15),
                                 prefixIcon: Icon(Icons.search_rounded,
                                     color: AppColors.primaryInk),
                                 suffixIcon: _isFetching
@@ -694,7 +706,6 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                         decoration: BoxDecoration(
                           color: AppColors.cardBg,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.border),
                           boxShadow: shadow,
                         ),
                         clipBehavior: Clip.antiAlias,
@@ -721,9 +732,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                     dense: true,
                                     contentPadding: const EdgeInsets.symmetric(
                                         horizontal: 16, vertical: 2),
-                                    leading: const Icon(
-                                        Icons.location_on_rounded,
-                                        color: AppColors.alertRed),
+                                    leading: Icon(Icons.location_on_rounded,
+                                        color: AppColors.alert),
                                     title: Text(
                                       _suggestionTitle(suggestion),
                                       style: TextStyle(
@@ -759,26 +769,28 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                 ? 190 + MediaQuery.textScalerOf(context).scale(60)
                 : 32,
             child: SafeArea(
-              child: Semantics(button: true, label: 'My location', child: GestureDetector(
-                onTap: () => _loadMyLocation(recenter: true),
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: AppColors.cardBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.border),
-                    boxShadow: shadow,
-                  ),
-                  child: _locating
-                      ? const Padding(
-                          padding: EdgeInsets.all(14),
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(Icons.my_location_rounded,
-                          color: AppColors.primaryInk),
-                ),
-              )),
+              child: Semantics(
+                  button: true,
+                  label: 'My location',
+                  child: GestureDetector(
+                    onTap: () => _loadMyLocation(recenter: true),
+                    child: Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBg,
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: shadow,
+                      ),
+                      child: _locating
+                          ? const Padding(
+                              padding: EdgeInsets.all(14),
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(Icons.my_location_rounded,
+                              color: AppColors.primaryInk),
+                    ),
+                  )),
             ),
           ),
 
@@ -800,8 +812,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: AppColors.cardBg,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.border),
+                      borderRadius: BorderRadius.circular(24),
                       boxShadow: shadow,
                     ),
                     child: Column(
@@ -809,8 +820,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.location_on_rounded,
-                                color: AppColors.alertRed, size: 26),
+                            Icon(Icons.location_on_rounded,
+                                color: AppColors.alert, size: 26),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(

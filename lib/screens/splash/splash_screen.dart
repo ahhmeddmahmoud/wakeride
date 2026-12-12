@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/wakeride_mark.dart';
 
+/// Get Started: the first screen. A sleeping rider on a microbus, the
+/// promise, the three steps, and the way in.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -13,11 +16,6 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  // Always a night sky, in light and dark mode.
-  static const Color _night = Color(0xFF141A33);
-  static const Color _nightLow = Color(0xFF232B52);
-  static const Color _textSecondary = Color(0xFFA9B0CC);
-
   @override
   void initState() {
     super.initState();
@@ -40,200 +38,268 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background =
+        dark ? AppColors.darkBackground : AppColors.lightBackground;
+    final text = dark ? AppColors.darkText : AppColors.lightText;
+    final primary = dark ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final overlay =
+        dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: overlay.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: background,
+      ),
       child: Scaffold(
-        backgroundColor: _night,
-        body: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [_night, _nightLow],
-            ),
-          ),
-          child: CustomPaint(
-            painter: const _StarsPainter(),
-            child: SafeArea(
-              // Scrolls on short screens (landscape, large fonts) instead of
-              // overflowing; on normal screens the route drawing fills the gap.
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints:
-                        BoxConstraints(minHeight: constraints.maxHeight),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        children: [
-                          const SizedBox(height: 28),
-                          Image.asset(
-                            'assets/images/wakeride_splash.png',
-                            width: 132,
-                            height: 132,
-                          ),
-                          const Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: 'Wake',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                                TextSpan(
-                                  text: 'Ride',
-                                  style: TextStyle(color: AppColors.primary),
-                                ),
-                              ],
-                            ),
-                            style: TextStyle(
-                              fontSize: 40,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 24),
-                            child: Text(
-                              'Sleep on the way. We wake you in time.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  fontSize: 16, color: _textSecondary),
-                            ),
-                          ),
-                          // The trip: a dotted road that ends at the rider's stop.
-                          const Expanded(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: 20),
-                              child: SizedBox(
-                                width: double.infinity,
-                                child: CustomPaint(painter: _RoutePainter()),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Navigator.pushReplacementNamed(
-                                    context, '/login');
-                              },
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Flexible(
-                                      child: Text('Get Started',
-                                          overflow: TextOverflow.ellipsis)),
-                                  SizedBox(width: 8),
-                                  Icon(Icons.arrow_forward_rounded, size: 20),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 28),
-                        ],
+        backgroundColor: background,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
+            // The picture is 1170 x 1410. Keep room for the text below it on
+            // short screens, and never let it take more than 56% of the height.
+            final natural = width * 1410 / 1170;
+            // Crop at most a quarter off the sky, so the sleeping rider and
+            // the stop sign always stay in view.
+            final heroHeight = math.min(
+              natural,
+              math.max(
+                natural * 0.75,
+                math.min(height * 0.56, math.max(220.0, height - 340)),
+              ),
+            );
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: height),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Hero(
+                        asset: dark
+                            ? 'assets/images/hero_night_tall.png'
+                            : 'assets/images/hero_day_tall.png',
+                        height: heroHeight,
+                        textColor: text,
                       ),
-                    ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: 'Sleep on the ride.\n',
+                                style: TextStyle(color: text),
+                              ),
+                              TextSpan(
+                                text: 'Wake at your stop.',
+                                style: TextStyle(color: primary),
+                              ),
+                            ],
+                          ),
+                          style: const TextStyle(
+                            fontSize: 30,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _Step(
+                              number: 1,
+                              icon: Icons.location_on_outlined,
+                              label: 'Choose your stop',
+                            ),
+                            _Step(
+                              number: 2,
+                              icon: dark
+                                  ? Icons.dark_mode_outlined
+                                  : Icons.visibility_off_outlined,
+                              label: 'Close your eyes',
+                            ),
+                            const _Step(
+                              number: 3,
+                              icon: Icons.notifications_active_outlined,
+                              label: 'We wake you up',
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                          child: ElevatedButton(
+                            onPressed: () {
+                              Navigator.pushReplacementNamed(context, '/login');
+                            },
+                            child: const Text('Get Started'),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-class _StarsPainter extends CustomPainter {
-  const _StarsPainter();
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.asset,
+    required this.height,
+    required this.textColor,
+  });
 
-  // (x, y) as fractions of the screen size, then the radius.
-  static const List<(double, double, double)> _stars = [
-    (0.10, 0.08, 1.5),
-    (0.24, 0.15, 1.0),
-    (0.85, 0.11, 1.5),
-    (0.74, 0.20, 1.0),
-    (0.90, 0.28, 1.0),
-    (0.08, 0.31, 1.0),
-    (0.54, 0.06, 1.0),
-  ];
+  final String asset;
+  final double height;
+  final Color textColor;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white.withValues(alpha: 0.55);
-    for (final (x, y, r) in _stars) {
-      canvas.drawCircle(Offset(x * size.width, y * size.height), r, paint);
-    }
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final width = MediaQuery.sizeOf(context).width;
+    return SizedBox(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Decorative: the road and the bus matter, so crop the sky.
+          ExcludeSemantics(
+            child: Image.asset(
+              asset,
+              fit: BoxFit.cover,
+              alignment: Alignment.bottomCenter,
+              cacheWidth: (width * dpr).round(),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                // The logo is a brand mark: keep it one size.
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.0,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const WakeRideMark(size: 32),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'WakeRide',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: textColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
-
-  @override
-  bool shouldRepaint(_StarsPainter oldDelegate) => false;
 }
 
-class _RoutePainter extends CustomPainter {
-  const _RoutePainter();
+class _Step extends StatelessWidget {
+  const _Step({
+    required this.number,
+    required this.icon,
+    required this.label,
+  });
 
-  // The drawing is laid out on a 390 x 430 board and scaled to fit.
-  static const Size _board = Size(390, 430);
+  final int number;
+  final IconData icon;
+  final String label;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final scale =
-        math.min(size.width / _board.width, size.height / _board.height);
-    canvas.save();
-    canvas.translate(
-      (size.width - _board.width * scale) / 2,
-      (size.height - _board.height * scale) / 2,
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final primary = dark ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final onPrimary = dark ? AppColors.darkOnPrimary : AppColors.lightOnPrimary;
+    final surface = dark ? AppColors.darkSurface : AppColors.lightSurface;
+    final text = dark ? AppColors.darkText : AppColors.lightText;
+    return Expanded(
+      child: Column(
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration:
+                    BoxDecoration(color: surface, shape: BoxShape.circle),
+                child: Icon(icon, size: 26, color: primary),
+              ),
+              Positioned(
+                top: -4,
+                right: -6,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: dark
+                          ? AppColors.darkBackground
+                          : AppColors.lightBackground,
+                      width: 2,
+                    ),
+                  ),
+                  child: Text(
+                    '$number',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: onPrimary,
+                      height: 1,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.25,
+                fontWeight: FontWeight.w600,
+                color: text,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
-    canvas.scale(scale);
-
-    final road = Path()
-      ..moveTo(62, 414)
-      ..cubicTo(62, 334, 300, 364, 300, 284)
-      ..cubicTo(300, 219, 110, 244, 110, 174)
-      ..cubicTo(110, 129, 195, 129, 195, 96);
-
-    final dash = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round
-      ..color = Colors.white.withValues(alpha: 0.6);
-    for (final metric in road.computeMetrics()) {
-      for (double d = 0; d < metric.length; d += 14) {
-        canvas.drawPath(metric.extractPath(d, d + 2), dash);
-      }
-    }
-
-    // Start of the trip and the stops on the way.
-    final white = Paint()..color = Colors.white;
-    final hollow = Paint()..color = const Color(0xFF1F2747);
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = Colors.white;
-    canvas.drawCircle(const Offset(62, 414), 9, white);
-    for (final stop in const [Offset(300, 284), Offset(110, 174)]) {
-      canvas.drawCircle(stop, 7, hollow);
-      canvas.drawCircle(stop, 7, outline);
-    }
-
-    // Your stop, with the alarm "rings" around it.
-    const target = Offset(195, 82);
-    const rings = [(34.0, 0.55), (54.0, 0.3), (76.0, 0.14)];
-    for (final (radius, alpha) in rings) {
-      canvas.drawCircle(
-        target,
-        radius,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = AppColors.primary.withValues(alpha: alpha),
-      );
-    }
-    canvas.drawCircle(target, 16, Paint()..color = AppColors.primary);
-    canvas.drawCircle(target, 6, white);
-    canvas.restore();
   }
-
-  @override
-  bool shouldRepaint(_RoutePainter oldDelegate) => false;
 }

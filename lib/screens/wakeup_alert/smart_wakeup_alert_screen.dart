@@ -1,9 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_text.dart';
 import '../../data/services/app_services.dart';
 import '../../data/services/alarm_service.dart';
 import '../../data/services/user_prefs_service.dart';
+import '../widgets/wakeride_mark.dart';
 
 class SmartWakeUpAlertScreen extends StatefulWidget {
   const SmartWakeUpAlertScreen({super.key});
@@ -12,23 +17,7 @@ class SmartWakeUpAlertScreen extends StatefulWidget {
   State<SmartWakeUpAlertScreen> createState() => _SmartWakeUpAlertScreenState();
 }
 
-class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen>
-    with SingleTickerProviderStateMixin {
-  // A sunrise: from the night of the trip to the morning of arrival.
-  static const Color _night = Color(0xFF141A33);
-  static const List<Color> _sky = [
-    _night,
-    Color(0xFF3F2B58),
-    Color(0xFF8E3F68),
-    Color(0xFFB04862),
-  ];
-
-  // نبض خفيف حوالين الجرس عشان الشاشة تلفت النظر
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  )..repeat(reverse: true);
-
+class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
   // يمنع الضغط المزدوج على الأزرار أثناء تنفيذ العملية
   bool _busy = false;
 
@@ -63,7 +52,6 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen>
   @override
   void dispose() {
     NotificationService.alertScreenOpen = false;
-    _pulse.dispose();
     super.dispose();
   }
 
@@ -129,6 +117,17 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen>
     final tripRepo = Provider.of<TripRepository>(context, listen: false);
     final trip = tripRepo.activeTrip;
     final radius = trip?.alertRadiusMeters.toInt() ?? 300;
+    final remaining = context
+        .select<TripRepository, double?>((r) => r.remainingDistanceMeters);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    // The real distance when there is a GPS fix, otherwise the alert radius
+    // the rider chose (never a fixed number).
+    final String distanceText = remaining == null
+        ? 'Your stop is within $radius m.'
+        : remaining < 1000
+            ? 'Your stop is ${remaining.round()} m away.'
+            : 'Your stop is ${(remaining / 1000).toStringAsFixed(1)} km away.';
 
     // زرار الرجوع (أو الـ back gesture) يوقّف المنبّه بدل ما يسيبه شغال
     return PopScope(
@@ -137,159 +136,200 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen>
         if (didPop) return;
         _stopAlarmAndGoBack(context, tripRepo);
       },
-      // أيقونات الـ status bar فاتحة عشان تبان على الخلفية الداكنة
+      // The hero sky is light in both themes, so the status bar icons are dark.
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.white,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        ),
         child: Scaffold(
-          backgroundColor: _night,
-          body: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: _sky,
-                stops: [0.0, 0.45, 0.75, 1.0],
-              ),
-            ),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  children: [
-                    // الجرس + النصوص متوسّطين في المساحة المتاحة
-                    Expanded(
-                      child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
+          // This screen is always a bright "morning" page (see the mockup).
+          backgroundColor: Colors.white,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final height = constraints.maxHeight;
+              final natural = width * 1350 / 1170;
+              final heroHeight = math.min(
+                natural,
+                math.max(natural * 0.7,
+                    math.min(height * 0.42, math.max(200.0, height - 420))),
+              );
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: height),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _hero(width, heroHeight, dark),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _bell(),
-                              const SizedBox(height: 32),
-                              const Text(
-                                'Time to Wake Up!',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                              Semantics(
+                                header: true,
+                                child: const Text(
+                                  'Wake up!',
+                                  style: TextStyle(
+                                    fontSize: 44,
+                                    height: 1.1,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.lightText,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 6),
                               Text(
-                                'You are within $radius meters of your stop.',
-                                textAlign: TextAlign.center,
+                                distanceText,
                                 style: const TextStyle(
-                                    fontSize: 16, color: Colors.white),
+                                  fontSize: 16,
+                                  color: AppColors.lightMuted,
+                                  fontFeatures: kTabularFigures,
+                                ),
                               ),
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                               // اسم الوجهة لوحده، عشان الاسم العربي
                               // ما يلخبطش اتجاه الجملة الإنجليزي
                               Text(
                                 trip?.destinationName ?? 'Your destination',
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
+                                maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                                  fontSize: 26,
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.lightText,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                    // الأزرار مثبتة في آخر الشاشة جنب الإبهام
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: _night,
-                          padding: const EdgeInsets.symmetric(vertical: 18),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                        const Spacer(),
+                        // الأزرار مثبتة في آخر الشاشة جنب الإبهام
+                        SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.lightText,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size.fromHeight(64),
+                                    textStyle: const TextStyle(
+                                      fontFamily: 'IBMPlexSansArabic',
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      _dismissAndEndTrip(context, tripRepo),
+                                  child: const Text("I'm Awake - End Trip"),
+                                ),
+                                const SizedBox(height: 10),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: dark
+                                        ? const Color(0xFFBFE0FB)
+                                        : AppColors.lightSurface,
+                                    foregroundColor: AppColors.lightText,
+                                    elevation: 0,
+                                    minimumSize: const Size.fromHeight(56),
+                                    textStyle: const TextStyle(
+                                      fontFamily: 'IBMPlexSansArabic',
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  onPressed: () => _snooze(context, tripRepo),
+                                  child: const Text('Snooze 2 min'),
+                                ),
+                                const SizedBox(height: 4),
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: AppColors.lightText,
+                                    minimumSize: const Size.fromHeight(48),
+                                    textStyle: const TextStyle(
+                                      fontFamily: 'IBMPlexSansArabic',
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      _stopAlarmAndGoBack(context, tripRepo),
+                                  child: const Text('View on Map'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        onPressed: () => _dismissAndEndTrip(context, tripRepo),
-                        child: const Text("I'm Awake - End Trip",
-                            style: TextStyle(
-                                fontSize: 17, fontWeight: FontWeight.bold)),
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          backgroundColor: _night.withValues(alpha: 0.55),
-                          side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.5)),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        onPressed: () => _snooze(context, tripRepo),
-                        icon: const Icon(Icons.snooze_rounded, size: 18),
-                        label: const Text('Snooze 2 min',
-                            style: TextStyle(fontSize: 15)),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => _stopAlarmAndGoBack(context, tripRepo),
-                      child: const Text('View on Map',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600)),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  /// The bell, pulsing inside the same rings that mark the stop on the map.
-  Widget _bell() {
-    Widget ring(double size, double alpha) => Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-                color: Colors.white.withValues(alpha: alpha), width: 2),
-          ),
-        );
+  Widget _hero(double width, double height, bool dark) {
     return SizedBox(
-      width: 230,
-      height: 230,
+      height: height,
+      width: double.infinity,
       child: Stack(
-        alignment: Alignment.center,
+        fit: StackFit.expand,
         children: [
-          ring(228, 0.14),
-          ring(180, 0.28),
-          ring(134, 0.5),
-          AnimatedBuilder(
-            animation: _pulse,
-            builder: (context, child) {
-              final t = Curves.easeInOut.transform(_pulse.value);
-              return Transform.scale(scale: 1 + 0.08 * t, child: child);
-            },
-            child: const CircleAvatar(
-              radius: 46,
-              backgroundColor: Colors.white,
-              child: Icon(Icons.notifications_active_rounded,
-                  size: 48, color: _night),
+          ExcludeSemantics(
+            child: Image.asset(
+              dark
+                  ? 'assets/images/hero_wake_dark.png'
+                  : 'assets/images/hero_wake_light.png',
+              fit: BoxFit.cover,
+              alignment: Alignment.bottomCenter,
+              cacheWidth:
+                  (width * MediaQuery.devicePixelRatioOf(context)).round(),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                // The logo is a brand mark: keep it one size.
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.0,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      WakeRideMark(size: 32),
+                      SizedBox(width: 10),
+                      Text(
+                        'WakeRide',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.lightText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ],

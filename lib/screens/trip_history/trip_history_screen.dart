@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
 import 'trip_details_screen.dart';
@@ -11,18 +12,6 @@ import '../widgets/cached_stream_builder.dart';
 
 class TripHistoryScreen extends StatelessWidget {
   const TripHistoryScreen({super.key});
-
-  // Same stronger border and background as the Home screen.
-  Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
-
-  // Pin colors cycle per card, like the mockup.
-  static List<Color> get _pinColors => [
-    AppColors.primaryInk,
-    AppColors.pinOrange,
-    AppColors.pinGreen,
-    AppColors.alertRed,
-  ];
 
   Widget _stat(IconData icon, String text) {
     return Row(
@@ -32,7 +21,7 @@ class TripHistoryScreen extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           text,
-          style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+          style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
         ),
       ],
     );
@@ -56,7 +45,6 @@ class TripHistoryScreen extends StatelessWidget {
             distanceKm: distanceKm,
             transportMode: mode,
           );
-    final pinColor = _pinColors[index % _pinColors.length];
     final start = (data['startLocationName'] as String?)?.trim() ?? '';
     final destination = (data['destinationName'] as String?)?.trim() ?? '';
     final hasRoute = start.isNotEmpty && destination.isNotEmpty;
@@ -80,15 +68,10 @@ class TripHistoryScreen extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _strongBorder),
         ),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: pinColor.withValues(alpha: 0.12),
-              child: Icon(Icons.location_on_rounded, color: pinColor, size: 20),
-            ),
+            Icon(mode.icon, color: AppColors.primaryInk, size: 24),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -121,14 +104,13 @@ class TripHistoryScreen extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: nameStyle),
                         ),
-
                     ],
                   ),
                   const SizedBox(height: 2),
                   Text(
                     formattedDate,
                     style:
-                        TextStyle(fontSize: 11, color: AppColors.secondaryText),
+                        TextStyle(fontSize: 12, color: AppColors.secondaryText),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
@@ -144,15 +126,15 @@ class TripHistoryScreen extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: AppColors.pinOrange.withValues(alpha: 0.12),
+                            color: AppColors.alert.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(20),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Ended early',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.pinOrange,
+                              color: AppColors.alert,
                             ),
                           ),
                         ),
@@ -182,48 +164,19 @@ class TripHistoryScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor:
-          AppColors.isDarkMode ? AppColors.background : Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header: same top spacing (20) and height (40) as the Home header.
+            // History is a tab of the bottom bar, so there is nothing to go
+            // back to: show the arrow only when the screen was pushed.
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Row(
-                  children: [
-                    // History is a tab of the bottom bar, so there is nothing to go
-                    // back to: show the arrow only when the screen was pushed.
-                    if (Navigator.canPop(context)) ...[
-                      GestureDetector(
-                        onTap: () => Navigator.maybePop(context),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.cardBg,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Icon(Icons.arrow_back_ios_new_rounded,
-                              size: 18, color: AppColors.darkNavy),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                    ],
-                    Text(
-                      'Trip History',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkNavy,
-                      ),
-                    ),
-                  ],
-                ),
+              padding: EdgeInsets.fromLTRB(
+                  Navigator.canPop(context) ? 8 : 20, 8, 16, 0),
+              child: AppBackHeader(
+                title: 'Trip History',
+                showBack: Navigator.canPop(context),
               ),
             ),
             Expanded(
@@ -242,8 +195,7 @@ class TripHistoryScreen extends StatelessWidget {
 
                   if (snapshot.hasError) {
                     return const Center(
-                        child:
-                            Text('Could not load your trips.'));
+                        child: Text('Could not load your trips.'));
                   }
 
                   final docs = (snapshot.data?.docs ?? [])
@@ -263,7 +215,7 @@ class TripHistoryScreen extends StatelessWidget {
                   }
 
                   return ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                     itemCount: docs.length,
                     itemBuilder: (context, index) {
                       final data = docs[index].data() as Map<String, dynamic>;

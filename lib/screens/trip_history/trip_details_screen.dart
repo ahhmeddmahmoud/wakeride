@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
@@ -38,9 +39,9 @@ class TripDetailsScreen extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
+            child: Text(
               'Delete',
-              style: TextStyle(color: AppColors.alertRed),
+              style: TextStyle(color: AppColors.alert),
             ),
           ),
         ],
@@ -81,7 +82,6 @@ class TripDetailsScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.cardBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
       ),
       child: child,
     );
@@ -97,7 +97,7 @@ class TripDetailsScreen extends StatelessWidget {
             value,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 15,
               fontWeight: FontWeight.w700,
               color: AppColors.darkNavy,
             ),
@@ -105,7 +105,7 @@ class TripDetailsScreen extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: TextStyle(fontSize: 11, color: AppColors.secondaryText),
+            style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
           ),
         ],
       ),
@@ -119,14 +119,13 @@ class TripDetailsScreen extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label,
-              style:
-                  TextStyle(fontSize: 13, color: AppColors.secondaryText)),
+              style: TextStyle(fontSize: 14, color: AppColors.secondaryText)),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.end,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppColors.darkNavy,
               ),
@@ -170,18 +169,20 @@ class TripDetailsScreen extends StatelessWidget {
                 : 'Silent';
     final isCompleted =
         data['isCompleted'] as bool? ?? (data['status'] == 'completed');
-    final statusLabel =
-        endedEarly ? 'Ended early' : (isCompleted ? 'Completed' : 'In progress');
-    final statusColor = (isCompleted && !endedEarly)
-        ? AppColors.pinGreen
-        : AppColors.pinOrange;
+    final statusLabel = endedEarly
+        ? 'Ended early'
+        : (isCompleted ? 'Completed' : 'In progress');
+    final statusColor =
+        (isCompleted && !endedEarly) ? AppColors.pinGreen : AppColors.pinOrange;
 
     final startLat = (data['startLatitude'] as num?)?.toDouble();
     final startLng = (data['startLongitude'] as num?)?.toDouble();
     final destLat = (data['destLatitude'] as num?)?.toDouble();
     final destLng = (data['destLongitude'] as num?)?.toDouble();
-    final hasCoords =
-        startLat != null && startLng != null && destLat != null && destLng != null;
+    final hasCoords = startLat != null &&
+        startLng != null &&
+        destLat != null &&
+        destLng != null;
     final startPoint = hasCoords ? LatLng(startLat, startLng) : null;
     final destPoint = hasCoords ? LatLng(destLat, destLng) : null;
 
@@ -193,71 +194,43 @@ class TripDetailsScreen extends StatelessWidget {
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.maybePop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: AppBackHeader(
+                title: 'Trip Details',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: AppColors.cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                      child: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 18, color: AppColors.darkNavy),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      'Trip Details',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkNavy,
+                      child: Text(
+                        statusLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: statusColor,
+                        ),
                       ),
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(20),
+                    IconButton(
+                      tooltip: 'Delete trip',
+                      onPressed: () => _confirmDelete(context),
+                      constraints:
+                          const BoxConstraints.tightFor(width: 48, height: 48),
+                      icon: Icon(Icons.delete_outline_rounded,
+                          size: 24, color: AppColors.alert),
                     ),
-                    child: Text(
-                      statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: statusColor,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    onTap: () => _confirmDelete(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: const Icon(Icons.delete_outline_rounded,
-                          size: 20, color: AppColors.alertRed),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                 child: Column(
                   children: [
                     // Map with start/end pins
@@ -269,17 +242,18 @@ class TripDetailsScreen extends StatelessWidget {
                           child: FlutterMap(
                             options: MapOptions(
                               initialCameraFit: CameraFit.bounds(
-                                bounds: LatLngBounds(
-                                    startPoint!, destPoint!),
+                                bounds: LatLngBounds(startPoint!, destPoint!),
                                 padding: const EdgeInsets.all(48),
                               ),
                             ),
                             children: [
                               TileLayer(
-                                urlTemplate:
-                                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                userAgentPackageName:
-                                    'com.wakeride.wakeride',
+                                // Esri Gray Canvas follows the app theme.
+                                urlTemplate: AppColors.isDarkMode
+                                    ? 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+                                    : 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                                maxZoom: 16,
+                                userAgentPackageName: 'com.wakeride.wakeride',
                                 tileProvider: NetworkTileProvider(
                                   headers: {
                                     'User-Agent':
@@ -293,19 +267,15 @@ class TripDetailsScreen extends StatelessWidget {
                                     point: startPoint,
                                     width: 32,
                                     height: 32,
-                                    child: const Icon(
-                                        Icons.trip_origin_rounded,
-                                        color: AppColors.pinGreen,
-                                        size: 26),
+                                    child: const Icon(Icons.trip_origin_rounded,
+                                        color: AppColors.pinGreen, size: 26),
                                   ),
                                   Marker(
                                     point: destPoint,
                                     width: 36,
                                     height: 36,
-                                    child: const Icon(
-                                        Icons.location_on_rounded,
-                                        color: AppColors.alertRed,
-                                        size: 34),
+                                    child: Icon(Icons.location_on_rounded,
+                                        color: AppColors.alert, size: 34),
                                   ),
                                 ],
                               ),
@@ -328,19 +298,18 @@ class TripDetailsScreen extends StatelessWidget {
                                 height: 22,
                                 color: AppColors.border,
                               ),
-                              const Icon(Icons.location_on_rounded,
-                                  color: AppColors.alertRed, size: 18),
+                              Icon(Icons.location_on_rounded,
+                                  color: AppColors.alert, size: 18),
                             ],
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   startName,
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 14,
@@ -351,7 +320,7 @@ class TripDetailsScreen extends StatelessWidget {
                                 const SizedBox(height: 18),
                                 Text(
                                   destName,
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 14,
@@ -396,16 +365,14 @@ class TripDetailsScreen extends StatelessWidget {
                           _detailRow(
                             'Departure',
                             date != null
-                                ? DateFormat('E, MMM d - h:mm a')
-                                    .format(date)
+                                ? DateFormat('E, MMM d - h:mm a').format(date)
                                 : 'N/A',
                           ),
                           if (endedAt != null) ...[
                             Divider(height: 1, color: AppColors.border),
                             _detailRow(
                               endedEarly ? 'Ended' : 'Arrived',
-                              DateFormat('E, MMM d - h:mm a')
-                                  .format(endedAt),
+                              DateFormat('E, MMM d - h:mm a').format(endedAt),
                             ),
                           ],
                           Divider(height: 1, color: AppColors.border),
