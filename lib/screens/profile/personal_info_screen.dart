@@ -20,9 +20,9 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
   Color get _hintColor =>
-      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF64748B);
+      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF626A86);
 
   @override
   void initState() {
@@ -53,7 +53,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
       border: border(_strongBorder),
       enabledBorder: border(_strongBorder),
-      focusedBorder: border(AppColors.primary, 1.8),
+      focusedBorder: border(AppColors.primaryInk, 1.8),
     );
   }
 
@@ -200,7 +200,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                   radius: 40,
                                   backgroundColor: AppColors.primary,
                                   child: Icon(Icons.person_rounded,
-                                      size: 44, color: Colors.white),
+                                      size: 44, color: AppColors.onPrimary),
                                 ),
                               ),
                               const SizedBox(height: 28),
@@ -261,12 +261,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                 child: ElevatedButton(
                                   onPressed: _isSaving ? null : _save,
                                   child: _isSaving
-                                      ? const SizedBox(
+                                      ? SizedBox(
                                           height: 20,
                                           width: 20,
                                           child: CircularProgressIndicator(
                                               strokeWidth: 2,
-                                              color: Colors.white),
+                                              color: AppColors.primaryInk),
                                         )
                                       : const Text('Save Changes'),
                                 ),

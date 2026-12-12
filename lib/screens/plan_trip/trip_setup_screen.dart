@@ -84,7 +84,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   @override
   void initState() {
@@ -566,7 +566,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         const SnackBar(
           content: Text(
               'Could not start the trip. Check your connection and try again.'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.alertRed,
         ),
       );
     } finally {
@@ -591,14 +591,14 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           children: [
             Icon(mode.icon,
                 size: 24,
-                color: isSelected ? Colors.white : AppColors.darkNavy),
+                color: isSelected ? AppColors.onPrimary : AppColors.darkNavy),
             const SizedBox(height: 6),
             Text(
               mode.label.split(' · ').first,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: isSelected ? Colors.white : AppColors.darkNavy,
+                color: isSelected ? AppColors.onPrimary : AppColors.darkNavy,
               ),
             ),
           ],
@@ -635,7 +635,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
               style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: isSelected ? Colors.white : AppColors.darkNavy),
+                  color: isSelected ? AppColors.onPrimary : AppColors.darkNavy),
             ),
           ),
         ),
@@ -658,7 +658,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? AppColors.primary : _strongBorder,
+                  color: isSelected ? AppColors.primaryInk : _strongBorder,
                   width: 2,
                 ),
               ),
@@ -667,8 +667,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                       child: Container(
                         width: 10,
                         height: 10,
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryInk,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -778,8 +778,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2),
                                   )
-                                : const Icon(Icons.bookmark_border_rounded,
-                                    size: 20, color: AppColors.primary),
+                                : Icon(Icons.bookmark_border_rounded,
+                                    size: 20, color: AppColors.primaryInk),
                           ),
                         ),
                       ],
@@ -805,8 +805,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                           CircleAvatar(
                             radius: 20,
                             backgroundColor: AppColors.secondary,
-                            child: const Icon(Icons.my_location_rounded,
-                                color: AppColors.primary, size: 20),
+                            child: Icon(Icons.my_location_rounded,
+                                color: AppColors.primaryInk, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -864,8 +864,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                           CircleAvatar(
                             radius: 20,
                             backgroundColor: AppColors.secondary,
-                            child: const Icon(Icons.location_on_rounded,
-                                color: AppColors.primary, size: 20),
+                            child: Icon(Icons.location_on_rounded,
+                                color: AppColors.primaryInk, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -975,8 +975,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.route_rounded,
-                                color: AppColors.primary, size: 20),
+                            Icon(Icons.route_rounded,
+                                color: AppColors.primaryInk, size: 20),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -991,10 +991,10 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                             ),
                             Text(
                               '~$etaMinutes min',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.primary,
+                                color: AppColors.primaryInk,
                               ),
                             ),
                           ],
@@ -1011,11 +1011,11 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
               child: ElevatedButton(
                 onPressed: canStart ? () => _handleStartTrip(tripRepo) : null,
                 child: _isSaving
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
+                            strokeWidth: 2, color: AppColors.primaryInk),
                       )
                     : const Text('Start Trip'),
               ),

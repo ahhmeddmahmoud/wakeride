@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/theme/app_colors.dart';
@@ -23,9 +24,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   // ألوان الحقول: أغمق في الوضع الفاتح، ومن الـ theme في الوضع الداكن
   Color get _fieldBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
   Color get _hintColor =>
-      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF64748B);
+      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF626A86);
 
   @override
   void dispose() {
@@ -62,9 +63,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
           const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
       border: border(_fieldBorder),
       enabledBorder: border(_fieldBorder),
-      focusedBorder: border(AppColors.primary, 1.8),
-      errorBorder: border(Colors.red),
-      focusedErrorBorder: border(Colors.red, 1.8),
+      focusedBorder: border(AppColors.primaryInk, 1.8),
+      errorBorder: border(AppColors.alertRed),
+      focusedErrorBorder: border(AppColors.alertRed, 1.8),
     );
   }
 
@@ -136,7 +137,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         message = 'The email address is invalid.';
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red),
+        SnackBar(content: Text(message), backgroundColor: AppColors.alertRed),
       );
     } catch (e) {
       if (!mounted) return;
@@ -144,7 +145,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Something went wrong. Please try again.'),
-          backgroundColor: Colors.red),
+          backgroundColor: AppColors.alertRed),
       );
     } finally {
       if (mounted) {
@@ -155,6 +156,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Dark icons on the light screen, light icons in dark mode.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (AppColors.isDarkMode
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       // أبيض نقي في الوضع الفاتح (زي الـ splash والـ login)، ومن الـ theme في الداكن
       backgroundColor:
@@ -333,11 +345,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             child: ElevatedButton(
                               onPressed: _isLoading ? null : _handleSignUp,
                               child: _isLoading
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       height: 20,
                                       width: 20,
                                       child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white),
+                                          strokeWidth: 2, color: AppColors.primaryInk),
                                     )
                                   : const Text('Create Account'),
                             ),
@@ -353,9 +365,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                   TextStyle(color: AppColors.secondaryText)),
                           GestureDetector(
                             onTap: () => Navigator.pop(context),
-                            child: const Text('Log In',
+                            child: Text('Log In',
                                 style: TextStyle(
-                                    color: AppColors.primary,
+                                    color: AppColors.primaryInk,
                                     fontWeight: FontWeight.bold)),
                           ),
                         ],

@@ -43,9 +43,9 @@ flutter:
     - assets/images/
 
 flutter_native_splash:
-  color: "#FFFFFF"
+  color: "#141A33"
   image: assets/images/wakeride_splash.png
   android_12:
-    color: "#FFFFFF"
+    color: "#141A33"
     image: assets/images/wakeride_splash.png
   web: false

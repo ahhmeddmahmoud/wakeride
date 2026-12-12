@@ -12,7 +12,7 @@ class TripInsightsScreen extends StatelessWidget {
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   static Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   static String _formatMinutes(int minutes) {
     if (minutes < 60) return '$minutes min';
@@ -211,7 +211,7 @@ class TripInsightsScreen extends StatelessWidget {
                         Row(
                           children: [
                             _statCard('Trips', '$completedTrips',
-                                Icons.route_rounded, AppColors.primary),
+                                Icons.route_rounded, AppColors.primaryInk),
                             const SizedBox(width: 12),
                             _statCard(
                                 'Distance',
@@ -224,7 +224,7 @@ class TripInsightsScreen extends StatelessWidget {
                         Row(
                           children: [
                             _statCard('Travel Time', _formatMinutes(totalMins),
-                                Icons.timer_rounded, AppColors.accent),
+                                Icons.timer_rounded, AppColors.primaryInk),
                             const SizedBox(width: 12),
                             _statCard('Ended Early', '$endedEarlyTrips',
                                 Icons.flag_rounded, AppColors.pinOrange),
@@ -252,8 +252,8 @@ class TripInsightsScreen extends StatelessWidget {
                             children: [
                               Row(
                                 children: [
-                                  const Icon(Icons.auto_graph_rounded,
-                                      color: AppColors.primary),
+                                  Icon(Icons.auto_graph_rounded,
+                                      color: AppColors.primaryInk),
                                   const SizedBox(width: 8),
                                   Text(
                                     'How ETA works',

@@ -539,7 +539,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                         height: 24,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E88E5),
+                            color: AppColors.primary,
                             shape: BoxShape.circle,
                             border: Border.all(color: Colors.white, width: 3),
                             boxShadow: shadow,
@@ -652,8 +652,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                 hintStyle: TextStyle(
                                     color: AppColors.secondaryText,
                                     fontSize: 14),
-                                prefixIcon: const Icon(Icons.search_rounded,
-                                    color: AppColors.primary),
+                                prefixIcon: Icon(Icons.search_rounded,
+                                    color: AppColors.primaryInk),
                                 suffixIcon: _isFetching
                                     ? const Padding(
                                         padding: EdgeInsets.all(12),
@@ -775,8 +775,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                           padding: EdgeInsets.all(14),
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.my_location_rounded,
-                          color: AppColors.primary),
+                      : Icon(Icons.my_location_rounded,
+                          color: AppColors.primaryInk),
                 ),
               )),
             ),
@@ -841,10 +841,10 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                       padding: const EdgeInsets.only(top: 2),
                                       child: Text(
                                         '${_formatDistance(_metersFromMe(_selectedLocation)!)} from your location',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
-                                          color: AppColors.primary,
+                                          color: AppColors.primaryInk,
                                         ),
                                       ),
                                     ),

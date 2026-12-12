@@ -40,7 +40,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   (IconData, Color) _iconFor(String type) {
     return switch (type) {
-      'trip_started' => (Icons.play_arrow_rounded, AppColors.primary),
+      'trip_started' => (Icons.play_arrow_rounded, AppColors.primaryInk),
       'trip_completed' => (Icons.check_circle_rounded, AppColors.pinGreen),
       'wake_alert' => (Icons.notifications_active_rounded, AppColors.alertRed),
       'trip_saved' => (Icons.bookmark_rounded, AppColors.pinOrange),
@@ -116,10 +116,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   color: AppColors.secondary,
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                     Icons.notifications_none_rounded,
                                     size: 34,
-                                    color: AppColors.primary),
+                                    color: AppColors.primaryInk),
                               ),
                               const SizedBox(height: 14),
                               Text(

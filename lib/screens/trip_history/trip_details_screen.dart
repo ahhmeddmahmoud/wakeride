@@ -91,7 +91,7 @@ class TripDetailsScreen extends StatelessWidget {
     return Expanded(
       child: Column(
         children: [
-          Icon(icon, size: 20, color: AppColors.primary),
+          Icon(icon, size: 20, color: AppColors.primaryInk),
           const SizedBox(height: 6),
           Text(
             value,

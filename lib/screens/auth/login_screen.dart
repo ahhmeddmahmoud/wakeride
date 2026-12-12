@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -21,9 +22,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // ألوان الحقول: أغمق في الوضع الفاتح، ومن الـ theme في الوضع الداكن
   Color get _fieldBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
   Color get _hintColor =>
-      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF64748B);
+      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF626A86);
 
   @override
   void dispose() {
@@ -54,9 +55,9 @@ class _LoginScreenState extends State<LoginScreen> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
       border: border(_fieldBorder),
       enabledBorder: border(_fieldBorder),
-      focusedBorder: border(AppColors.primary, 1.8),
-      errorBorder: border(Colors.red),
-      focusedErrorBorder: border(Colors.red, 1.8),
+      focusedBorder: border(AppColors.primaryInk, 1.8),
+      errorBorder: border(AppColors.alertRed),
+      focusedErrorBorder: border(AppColors.alertRed, 1.8),
     );
   }
 
@@ -88,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
         message = 'No user found for that email.';
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red),
+        SnackBar(content: Text(message), backgroundColor: AppColors.alertRed),
       );
     } catch (e) {
       if (!mounted) return;
@@ -96,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Something went wrong. Please try again.'),
-          backgroundColor: Colors.red),
+          backgroundColor: AppColors.alertRed),
       );
     }
   }
@@ -141,7 +142,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Google sign-in failed. Please try again.'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.alertRed,
         ),
       );
     } catch (e) {
@@ -150,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Something went wrong. Please try again.'),
-          backgroundColor: Colors.red),
+          backgroundColor: AppColors.alertRed),
       );
     } finally {
       if (mounted) {
@@ -195,7 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
         message = 'Invalid email or password.';
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red),
+        SnackBar(content: Text(message), backgroundColor: AppColors.alertRed),
       );
     } catch (e) {
       if (!mounted) return;
@@ -203,7 +204,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Something went wrong. Please try again.'),
-          backgroundColor: Colors.red),
+          backgroundColor: AppColors.alertRed),
       );
     } finally {
       if (mounted) {
@@ -214,6 +215,17 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Dark icons on the light screen, light icons in dark mode.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (AppColors.isDarkMode
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       // أبيض نقي في الوضع الفاتح (زي الـ splash)، ومن الـ theme في الداكن
       backgroundColor:
@@ -256,12 +268,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                       color: AppColors.darkNavy,
                                     ),
                                   ),
-                                  const TextSpan(
+                                  TextSpan(
                                     text: 'Ride',
                                     style: TextStyle(
                                       fontSize: 26,
                                       fontWeight: FontWeight.bold,
-                                      color: AppColors.primary,
+                                      color: AppColors.primaryInk,
                                     ),
                                   ),
                                 ],
@@ -364,11 +376,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: ElevatedButton(
                           onPressed: _isLoading ? null : _handleLogin,
                           child: _isLoading
-                              ? const SizedBox(
+                              ? SizedBox(
                                   height: 20,
                                   width: 20,
                                   child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: Colors.white),
+                                      strokeWidth: 2, color: AppColors.primaryInk),
                                 )
                               : const Text('Log In'),
                         ),
@@ -407,9 +419,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           GestureDetector(
                             onTap: () =>
                                 Navigator.pushNamed(context, '/signup'),
-                            child: const Text('Sign Up',
+                            child: Text('Sign Up',
                                 style: TextStyle(
-                                    color: AppColors.primary,
+                                    color: AppColors.primaryInk,
                                     fontWeight: FontWeight.bold)),
                           ),
                         ],

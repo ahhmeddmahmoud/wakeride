@@ -14,11 +14,11 @@ class TripHistoryScreen extends StatelessWidget {
 
   // Same stronger border and background as the Home screen.
   Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   // Pin colors cycle per card, like the mockup.
-  static const _pinColors = [
-    AppColors.primary,
+  static List<Color> get _pinColors => [
+    AppColors.primaryInk,
     AppColors.pinOrange,
     AppColors.pinGreen,
     AppColors.alertRed,
