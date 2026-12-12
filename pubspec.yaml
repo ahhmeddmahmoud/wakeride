@@ -39,7 +39,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/sounds/alarm.wav
+    - assets/sounds/
     - assets/images/
 
 flutter_native_splash:

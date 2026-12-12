@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/alarm_tone.dart';
+
 /// One entry in the local notification log.
 class AppNotificationEntry {
   final String type; // trip_started, trip_completed, wake_alert, trip_saved
@@ -54,6 +56,7 @@ class UserPrefsService extends ChangeNotifier {
   static const _keyNotifVibration = 'pref_notif_vibration';
   static const _keyAlertRadius = 'pref_alert_radius_meters';
   static const _keyAlertType = 'pref_alert_type';
+  static const _keyAlarmTone = 'pref_alarm_tone';
   static const _keyNotifLog = 'notification_log';
   static const _keyNotifLastSeen = 'notification_last_seen';
   static const _maxLogEntries = 50;
@@ -72,12 +75,24 @@ class UserPrefsService extends ChangeNotifier {
     }
   }
 
+  /// The saved alarm tone id, for code that has no BuildContext.
+  static Future<String> savedAlarmToneId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return AlarmTone.byId(prefs.getString(_keyAlarmTone)).id;
+    } catch (_) {
+      return AlarmTone.defaultId;
+    }
+  }
+
+  String _alarmToneId = AlarmTone.defaultId;
   bool _notifSoundEnabled = true;
   bool _notifVibrationEnabled = true;
   double _defaultAlertRadiusMeters = 500.0;
   int _defaultAlertType = 2;
 
   bool get notifSoundEnabled => _notifSoundEnabled;
+  String get alarmToneId => _alarmToneId;
   bool get notifVibrationEnabled => _notifVibrationEnabled;
   double get defaultAlertRadiusMeters => _defaultAlertRadiusMeters;
   int get defaultAlertType => _defaultAlertType;
@@ -88,7 +103,15 @@ class UserPrefsService extends ChangeNotifier {
     _notifVibrationEnabled = prefs.getBool(_keyNotifVibration) ?? true;
     _defaultAlertRadiusMeters = prefs.getDouble(_keyAlertRadius) ?? 500.0;
     _defaultAlertType = prefs.getInt(_keyAlertType) ?? 2;
+    _alarmToneId = AlarmTone.byId(prefs.getString(_keyAlarmTone)).id;
     notifyListeners();
+  }
+
+  Future<void> setAlarmToneId(String id) async {
+    _alarmToneId = AlarmTone.byId(id).id;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyAlarmTone, _alarmToneId);
   }
 
   Future<void> setNotifSoundEnabled(bool value) async {
