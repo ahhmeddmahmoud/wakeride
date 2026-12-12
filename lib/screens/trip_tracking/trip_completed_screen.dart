@@ -12,7 +12,7 @@ class TripCompletedScreen extends StatelessWidget {
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   static Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   Widget _buildConfetti({required bool arrived}) {
     const colors = [
@@ -59,7 +59,7 @@ class TripCompletedScreen extends StatelessWidget {
               ],
             ),
             child: Icon(arrived ? Icons.check_rounded : Icons.flag_rounded,
-                size: 56, color: Colors.white),
+                size: 56, color: arrived ? AppColors.onPrimary : Colors.white),
           ),
         ],
       ),
@@ -79,7 +79,7 @@ class TripCompletedScreen extends StatelessWidget {
                 color: AppColors.secondary,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, size: 18, color: AppColors.primary),
+              child: Icon(icon, size: 18, color: AppColors.primaryInk),
             ),
             const SizedBox(width: 12),
             Expanded(

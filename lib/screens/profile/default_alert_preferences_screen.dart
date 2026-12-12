@@ -20,7 +20,7 @@ class _DefaultAlertPreferencesScreenState
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   @override
   void initState() {
@@ -65,7 +65,7 @@ class _DefaultAlertPreferencesScreenState
               style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: isSelected ? Colors.white : AppColors.darkNavy),
+                  color: isSelected ? AppColors.onPrimary : AppColors.darkNavy),
             ),
           ),
         ),
@@ -95,7 +95,7 @@ class _DefaultAlertPreferencesScreenState
               ),
               child: isSelected
                   ? const Icon(Icons.check_rounded,
-                      size: 14, color: Colors.white)
+                      size: 14, color: AppColors.onPrimary)
                   : null,
             ),
             const SizedBox(width: 12),
@@ -205,11 +205,11 @@ class _DefaultAlertPreferencesScreenState
                       child: ElevatedButton(
                         onPressed: _isSaving ? null : _save,
                         child: _isSaving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
+                                    strokeWidth: 2, color: AppColors.primaryInk),
                               )
                             : const Text('Save Defaults'),
                       ),

@@ -41,7 +41,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
   LatLng _startLocation = _aouCampus;
   LatLng _destLocation = _aouCampus;
   // false while the text in the destination field does not match
@@ -588,7 +588,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
         shape: const CircleBorder(),
         child: IconButton(
           onPressed: onPressed,
-          icon: Icon(icon, size: 20, color: AppColors.primary),
+          icon: Icon(icon, size: 20, color: AppColors.primaryInk),
           visualDensity: VisualDensity.compact,
           tooltip: switch (icon) {
             Icons.add => 'Zoom in',
@@ -646,8 +646,8 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                 CircleAvatar(
                   radius: 16,
                   backgroundColor: AppColors.accent.withValues(alpha: 0.14),
-                  child: const Icon(Icons.my_location_rounded,
-                      color: AppColors.accent, size: 17),
+                  child: Icon(Icons.my_location_rounded,
+                      color: AppColors.primaryInk, size: 17),
                 ),
                 Container(
                   width: 2,
@@ -738,10 +738,10 @@ class _PlanTripScreenState extends State<PlanTripScreen>
         showCheckmark: false,
         avatar: Icon(mode.icon,
             size: 17,
-            color: isSelected ? Colors.white : AppColors.secondaryText),
+            color: isSelected ? AppColors.onPrimary : AppColors.secondaryText),
         label: Text(mode.label),
         labelStyle: TextStyle(
-          color: isSelected ? Colors.white : AppColors.darkNavy,
+          color: isSelected ? AppColors.onPrimary : AppColors.darkNavy,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
@@ -765,7 +765,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       showCheckmark: false,
       label: Text(label),
       labelStyle: TextStyle(
-        color: isSelected ? Colors.white : AppColors.darkNavy,
+        color: isSelected ? AppColors.onPrimary : AppColors.darkNavy,
         fontSize: 12,
         fontWeight: FontWeight.w600,
       ),
@@ -1030,9 +1030,9 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                                   color: AppColors.cardBg,
                                   child: ListTile(
                                     dense: true,
-                                    leading: const Icon(
+                                    leading: Icon(
                                         Icons.location_on_outlined,
-                                        color: AppColors.primary),
+                                        color: AppColors.primaryInk),
                                     title: Text(
                                       fromGeoapify || fromDeviceGeocoder
                                           ? placeName
@@ -1139,7 +1139,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                                 points: _roadRoute?.points ??
                                     [_startLocation, _destLocation],
                                 strokeWidth: 5,
-                                color: AppColors.primary,
+                                color: AppColors.primaryInk,
                               ),
                             ],
                           ),
@@ -1149,8 +1149,8 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                                 point: _startLocation,
                                 width: 40,
                                 height: 40,
-                                child: const Icon(Icons.my_location,
-                                    color: AppColors.primary, size: 32),
+                                child: Icon(Icons.my_location,
+                                    color: AppColors.primaryInk, size: 32),
                               ),
                               Marker(
                                 point: _destLocation,
@@ -1283,7 +1283,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                   onPressed: _openDirectionsInGoogleMaps,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 50),
-                    foregroundColor: AppColors.primary,
+                    foregroundColor: AppColors.primaryInk,
                     backgroundColor: AppColors.cardBg,
                     side: BorderSide(color: _strongBorder),
                     shape: RoundedRectangleBorder(
@@ -1361,7 +1361,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF1E3A8A), Color(0xFF3157B7)],
+                    colors: [Color(0xFF141A33), Color(0xFF2E3866)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -1380,7 +1380,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                     Row(
                       children: [
                         const Icon(Icons.auto_awesome_rounded,
-                            color: Color(0xFFB7D7FF), size: 19),
+                            color: Color(0xFFFF6B57), size: 19),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
@@ -1527,8 +1527,8 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                   label: const Text('Save'),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 56),
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
+                    foregroundColor: AppColors.primaryInk,
+                    side: BorderSide(color: AppColors.primaryInk),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16)),
                   ),
@@ -1550,12 +1550,12 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                         child: ScaleTransition(scale: animation, child: child),
                       ),
                       child: _isSaving
-                          ? const SizedBox(
-                              key: ValueKey('saving'),
+                          ? SizedBox(
+                              key: const ValueKey('saving'),
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
+                                  strokeWidth: 2, color: AppColors.primaryInk),
                             )
                           : const Row(
                               key: ValueKey('ready'),

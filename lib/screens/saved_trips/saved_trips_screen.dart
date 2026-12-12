@@ -15,15 +15,15 @@ class SavedTripsScreen extends StatefulWidget {
 
 class _SavedTripsScreenState extends State<SavedTripsScreen> {
   // Same pin colours as the Saved Trips list on Home.
-  static const _pinColors = [
+  static List<Color> get _pinColors => [
     AppColors.pinOrange,
-    AppColors.primary,
+    AppColors.primaryInk,
     AppColors.pinGreen,
   ];
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   // The stream lives in a field so rebuilds (like a dark-mode toggle)
   // do not restart the Firestore listener and flicker the spinner.
@@ -177,10 +177,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                 height: 36,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.primary, width: 1.5),
+                  border: Border.all(color: AppColors.primaryInk, width: 1.5),
                 ),
-                child: const Icon(Icons.play_arrow_rounded,
-                    color: AppColors.primary, size: 20),
+                child: Icon(Icons.play_arrow_rounded,
+                    color: AppColors.primaryInk, size: 20),
               ),
               PopupMenuButton<String>(
                 tooltip: 'Saved trip options',

@@ -21,11 +21,11 @@ class TripInProgressScreen extends StatefulWidget {
 class _TripInProgressScreenState extends State<TripInProgressScreen> {
   // This screen is always dark by design (mockup: Active Trip), independent
   // of the app theme.
-  static const Color _bg = Color(0xFF0B1220);
-  static const Color _card = Color(0xFF111B2D);
-  static const Color _cardSoft = Color(0xFF1A2740);
-  static const Color _border = Color(0xFF29364A);
-  static const Color _textSecondary = Color(0xFFAAB6C8);
+  static const Color _bg = Color(0xFF141A33);
+  static const Color _card = Color(0xFF1F2747);
+  static const Color _cardSoft = Color(0xFF283156);
+  static const Color _border = Color(0xFF343D63);
+  static const Color _textSecondary = Color(0xFFA9B0CC);
 
   final MapController _mapController = MapController();
   bool _mapReady = false;
@@ -77,7 +77,33 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
         ),
       );
 
-  Widget _statColumn(String label, String value, IconData icon) => Expanded(
+  /// The rider's stop with the alarm "rings" around it.
+  Widget _stopMarker() {
+    Widget ring(double size, double alpha) => Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+                color: AppColors.primary.withValues(alpha: alpha), width: 2),
+          ),
+        );
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        ring(94, 0.2),
+        ring(66, 0.4),
+        ring(42, 0.65),
+        const CircleAvatar(
+          radius: 11,
+          backgroundColor: AppColors.primary,
+          child: CircleAvatar(radius: 4, backgroundColor: Colors.white),
+        ),
+      ],
+    );
+  }
+
+  Widget _statColumn(String label, String value) => Expanded(
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
@@ -88,8 +114,6 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: AppColors.accent),
-              const SizedBox(height: 6),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: FittedBox(
@@ -98,7 +122,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                     value,
                     maxLines: 1,
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 24,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
@@ -108,7 +132,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
               const SizedBox(height: 2),
               Text(
                 label,
-                style: const TextStyle(fontSize: 10, color: _textSecondary),
+                style: const TextStyle(fontSize: 12, color: _textSecondary),
               ),
             ],
           ),
@@ -214,17 +238,20 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                       width: 40,
                       height: 40,
                       child: const CircleAvatar(
-                        backgroundColor: AppColors.primary,
-                        child: Icon(Icons.navigation,
-                            color: Colors.white, size: 20),
+                        backgroundColor: Colors.white,
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: AppColors.primary,
+                          child: Icon(Icons.navigation,
+                              color: AppColors.onPrimary, size: 18),
+                        ),
                       ),
                     ),
                     Marker(
                       point: destPos,
-                      width: 45,
-                      height: 45,
-                      child: const Icon(Icons.location_on,
-                          color: AppColors.alertRed, size: 45),
+                      width: 96,
+                      height: 96,
+                      child: _stopMarker(),
                     ),
                   ],
                 ),
@@ -248,7 +275,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
             Positioned(
               right: 16,
               // Below the header, which grows with the font size.
-              top: 48 + MediaQuery.textScalerOf(context).scale(52),
+              top: 60 + MediaQuery.textScalerOf(context).scale(52),
               child: Column(
                 children: [
                   _mapControl(Icons.add, () {
@@ -328,7 +355,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                                         ? 'Using time estimate - alarm still on'
                                         : weak
                                             ? 'Waiting for a clearer fix - go near a window or outside'
-                                            : 'Alert set for ${trip?.alertRadiusMeters.toInt() ?? 300}m radius',
+                                            : 'The alarm rings ${trip?.alertRadiusMeters.toInt() ?? 300} m before your stop',
                                     style: const TextStyle(
                                         fontSize: 11, color: _textSecondary)),
                               ],
@@ -351,7 +378,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   color: _card,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: _border),
                   boxShadow: [
                     BoxShadow(
@@ -392,7 +419,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                                         size: 14, color: _textSecondary),
                                     const SizedBox(width: 4),
                                     Text(
-                                      transportLabel ?? '',
+                                      '${transportLabel ?? ''} · $speedKmh km/h',
                                       style: const TextStyle(
                                           fontSize: 12, color: _textSecondary),
                                     ),
@@ -417,14 +444,9 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        _statColumn(
-                            'Remaining', remainingText, Icons.route_rounded),
-                        const SizedBox(width: 10),
-                        _statColumn(
-                            'ETA', '$etaMinutes min', Icons.schedule_rounded),
-                        const SizedBox(width: 10),
-                        _statColumn(
-                            'Speed', '$speedKmh km/h', Icons.speed_rounded),
+                        _statColumn('Remaining', remainingText),
+                        const SizedBox(width: 12),
+                        _statColumn('To your stop', '$etaMinutes min'),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -453,9 +475,16 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                         ],
                         Expanded(
                           flex: 2,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.alertRed),
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFFF8F80),
+                              side: const BorderSide(
+                                  color: Color(0xFFFF8F80), width: 1.5),
+                              minimumSize: const Size(0, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
                             onPressed: () async {
                               if (_ending) return;
                               _ending = true;

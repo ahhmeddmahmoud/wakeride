@@ -7,11 +7,12 @@ class AppTheme {
 
   static ThemeData _buildTheme({required bool dark}) {
     const primary = AppColors.primary;
-    final background = dark ? const Color(0xFF0B1220) : const Color(0xFFF8FAFC);
-    final surface = dark ? const Color(0xFF111B2D) : Colors.white;
-    final foreground = dark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
-    final muted = dark ? const Color(0xFFAAB6C8) : const Color(0xFF475569);
-    final border = dark ? const Color(0xFF29364A) : const Color(0xFFE2E8F0);
+    final ink = dark ? primary : AppColors.primaryInkLight;
+    final background = dark ? const Color(0xFF141A33) : const Color(0xFFF5F6FB);
+    final surface = dark ? const Color(0xFF1F2747) : Colors.white;
+    final foreground = dark ? const Color(0xFFF1F3FA) : const Color(0xFF141A33);
+    final muted = dark ? const Color(0xFFA9B0CC) : const Color(0xFF565E7D);
+    final border = dark ? const Color(0xFF343D63) : const Color(0xFFE3E6F0);
     return ThemeData(
       useMaterial3: true,
       brightness: dark ? Brightness.dark : Brightness.light,
@@ -20,8 +21,9 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: primary,
         brightness: dark ? Brightness.dark : Brightness.light,
-        primary: dark ? const Color(0xFF7AA5FF) : primary,
-        secondary: dark ? const Color(0xFF22324B) : const Color(0xFFE0F2FE),
+        primary: ink,
+        onPrimary: dark ? AppColors.onPrimary : Colors.white,
+        secondary: dark ? const Color(0xFF2A325A) : const Color(0xFFFFE7E2),
         surface: surface,
       ),
       fontFamily: 'Roboto',
@@ -37,7 +39,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.onPrimary,
           minimumSize: const Size(double.infinity, 56),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -58,7 +60,7 @@ class AppTheme {
             borderSide: BorderSide(color: border)),
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: primary, width: 1.5)),
+            borderSide: BorderSide(color: ink, width: 1.5)),
         hintStyle: TextStyle(color: muted, fontSize: 14),
       ),
       cardTheme: CardThemeData(
@@ -75,19 +77,19 @@ class AppTheme {
               ? primary
               : Colors.transparent,
         ),
-        checkColor: WidgetStateProperty.all(Colors.white),
+        checkColor: WidgetStateProperty.all(AppColors.onPrimary),
         side: BorderSide(color: muted, width: 1.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: surface,
-        selectedItemColor: dark ? const Color(0xFF7AA5FF) : primary,
+        selectedItemColor: ink,
         unselectedItemColor: muted,
         selectedLabelStyle: const TextStyle(fontSize: 12),
         unselectedLabelStyle: const TextStyle(fontSize: 12),
       ),
       listTileTheme: ListTileThemeData(
-          iconColor: dark ? const Color(0xFF7AA5FF) : primary),
+          iconColor: ink),
     );
   }
 }

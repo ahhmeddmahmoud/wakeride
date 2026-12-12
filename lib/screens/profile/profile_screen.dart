@@ -31,7 +31,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   // حدود أوضح من الـ border الافتراضي في الوضع الفاتح (زي باقي الشاشات)
   Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   @override
   void initState() {
@@ -167,7 +167,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 borderRadius: BorderRadius.circular(9),
               ),
               child:
-                  Icon(icon, size: 17, color: iconColor ?? AppColors.primary),
+                  Icon(icon, size: 17, color: iconColor ?? AppColors.primaryInk),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -194,7 +194,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15, color: color ?? AppColors.primary),
+              Icon(icon, size: 15, color: color ?? AppColors.primaryInk),
               const SizedBox(width: 4),
               Flexible(
                 child: FittedBox(
@@ -275,8 +275,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   CircleAvatar(
                     radius: 44,
                     backgroundColor: AppColors.secondary,
-                    child: const Icon(Icons.person_rounded,
-                        size: 48, color: AppColors.primary),
+                    child: Icon(Icons.person_rounded,
+                        size: 48, color: AppColors.primaryInk),
                   ),
                   const SizedBox(height: 12),
                   Text(

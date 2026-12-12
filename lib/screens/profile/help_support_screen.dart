@@ -11,7 +11,7 @@ class HelpSupportScreen extends StatelessWidget {
 
   // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
   static Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   Future<void> _sendEmail(BuildContext context, {String? subject}) async {
     final uri = Uri(
@@ -49,7 +49,7 @@ class HelpSupportScreen extends StatelessWidget {
               color: AppColors.secondary,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 18, color: AppColors.primary),
+            child: Icon(icon, size: 18, color: AppColors.primaryInk),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -100,8 +100,8 @@ class HelpSupportScreen extends StatelessWidget {
                   color: AppColors.secondary,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.mail_outline_rounded,
-                    size: 18, color: AppColors.primary),
+                child: Icon(Icons.mail_outline_rounded,
+                    size: 18, color: AppColors.primaryInk),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -138,7 +138,7 @@ class HelpSupportScreen extends StatelessWidget {
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onPrimary,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -153,18 +153,18 @@ class HelpSupportScreen extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: () =>
                   _sendEmail(context, subject: 'WakeRide - Problem Report'),
-              icon: const Icon(Icons.bug_report_outlined,
-                  size: 18, color: AppColors.primary),
-              label: const Text(
+              icon: Icon(Icons.bug_report_outlined,
+                  size: 18, color: AppColors.primaryInk),
+              label: Text(
                 'Report a Problem',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
+                  color: AppColors.primaryInk,
                 ),
               ),
               style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.primary),
+                side: BorderSide(color: AppColors.primaryInk),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
