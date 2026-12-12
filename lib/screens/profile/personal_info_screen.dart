@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 
 class PersonalInfoScreen extends StatefulWidget {
@@ -18,12 +19,6 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
 
-  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
-  Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
-  Color get _hintColor =>
-      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF626A86);
-
   @override
   void initState() {
     super.initState();
@@ -37,35 +32,8 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   }
 
   // Same field look as the Login / Sign Up screens.
-  InputDecoration _decoration({required String hint, required IconData icon}) {
-    OutlineInputBorder border(Color color, [double width = 1.2]) =>
-        OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: color, width: width),
-        );
-
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(color: _hintColor, fontSize: 15),
-      prefixIcon: Icon(icon, color: AppColors.secondaryText),
-      filled: true,
-      fillColor: AppColors.cardBg,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      border: border(_strongBorder),
-      enabledBorder: border(_strongBorder),
-      focusedBorder: border(AppColors.primaryInk, 1.8),
-    );
-  }
-
-  Widget _label(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontWeight: FontWeight.w600,
-        color: AppColors.darkNavy,
-      ),
-    );
-  }
+  InputDecoration _decoration({required String hint, required IconData icon}) =>
+      appInputDecoration(hint: hint, icon: icon);
 
   Future<void> _load() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -137,48 +105,14 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     final user = FirebaseAuth.instance.currentUser;
 
     return Scaffold(
-      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
-      backgroundColor:
-          AppColors.isDarkMode ? AppColors.background : Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.maybePop(context),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.cardBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: _strongBorder),
-                        ),
-                        child: Icon(Icons.arrow_back_ios_new_rounded,
-                            size: 18, color: AppColors.darkNavy),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        'Personal Information',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkNavy,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 8, 16, 0),
+              child: AppBackHeader(title: 'Personal Information'),
             ),
             Expanded(
               child: user == null
@@ -190,12 +124,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                       : SingleChildScrollView(
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const SizedBox(height: 8),
-                              const Center(
+                              Center(
                                 child: CircleAvatar(
                                   radius: 40,
                                   backgroundColor: AppColors.primary,
@@ -204,8 +138,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                 ),
                               ),
                               const SizedBox(height: 28),
-                              _label('Full Name'),
-                              const SizedBox(height: 8),
+                              const AppLabel('Full Name'),
                               TextField(
                                 controller: _nameController,
                                 textCapitalization: TextCapitalization.words,
@@ -215,8 +148,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                 ),
                               ),
                               const SizedBox(height: 20),
-                              _label('Email'),
-                              const SizedBox(height: 8),
+                              const AppLabel('Email'),
                               // الإيميل للعرض بس (مش بيتعدّل من هنا)
                               Container(
                                 width: double.infinity,
@@ -225,12 +157,11 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                 decoration: BoxDecoration(
                                   color: AppColors.secondary,
                                   borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: AppColors.border),
                                 ),
                                 child: Row(
                                   children: [
-                                    Icon(Icons.email_outlined,
-                                        color: AppColors.secondaryText),
+                                    Icon(Icons.mail_outline_rounded,
+                                        color: AppColors.primaryInk),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Text(
@@ -266,7 +197,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                           width: 20,
                                           child: CircularProgressIndicator(
                                               strokeWidth: 2,
-                                              color: AppColors.primaryInk),
+                                              color: AppColors.onPrimary),
                                         )
                                       : const Text('Save Changes'),
                                 ),

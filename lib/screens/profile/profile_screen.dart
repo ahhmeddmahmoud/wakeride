@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import 'personal_info_screen.dart';
 import 'notification_settings_screen.dart';
@@ -28,10 +29,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // بنحتفظ بالـ future هنا بدل ما نعمله جوه build، وإلا كل rebuild (زي تبديل
   // الدارك مود) كان بيعمل fetch جديد ويظهر spinner.
   late Future<DocumentSnapshot<Map<String, dynamic>>> _userFuture;
-
-  // حدود أوضح من الـ border الافتراضي في الوضع الفاتح (زي باقي الشاشات)
-  Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   @override
   void initState() {
@@ -73,7 +70,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       completed++;
       totalMinutes += (data['durationMinutes'] ?? 0) as num;
     }
-    return _ProfileStats(completed, savedCount, totalMinutes / 60.0, endedEarly);
+    return _ProfileStats(
+        completed, savedCount, totalMinutes / 60.0, endedEarly);
   }
 
   Future<void> _openSubpage(Widget page) async {
@@ -109,9 +107,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text(
+            child: Text(
               'Log Out',
-              style: TextStyle(color: AppColors.alertRed),
+              style: TextStyle(color: AppColors.alert),
             ),
           ),
         ],
@@ -150,32 +148,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Color? titleColor,
     Color? iconColor,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SoftCard(
+        onTap: onTap,
+        minHeight: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: (iconColor == AppColors.alertRed)
-                    ? AppColors.alertRed.withValues(alpha: 0.1)
-                    : AppColors.secondary,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child:
-                  Icon(icon, size: 17, color: iconColor ?? AppColors.primaryInk),
-            ),
-            const SizedBox(width: 12),
+            Icon(icon, size: 22, color: iconColor ?? AppColors.primaryInk),
+            const SizedBox(width: 14),
             Expanded(
               child: Text(
                 title,
                 style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                   color: titleColor ?? AppColors.darkNavy,
                 ),
               ),
@@ -229,9 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final emailVerified = user?.emailVerified ?? false;
 
     return Scaffold(
-      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
-      backgroundColor:
-          AppColors.isDarkMode ? AppColors.background : Colors.white,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           future: _userFuture,
@@ -248,208 +234,201 @@ class _ProfileScreenState extends State<ProfileScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header: same spacing (20) and height (40) as History, Saved
-                // and Home, so the title does not jump between tabs.
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  child: SizedBox(
-                    height: 40,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Profile',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkNavy,
-                        ),
-                      ),
-                    ),
-                  ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 8, 16, 0),
+                  child: AppBackHeader(title: 'Profile', showBack: false),
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                    child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 44,
-                    backgroundColor: AppColors.secondary,
-                    child: Icon(Icons.person_rounded,
-                        size: 48, color: AppColors.primaryInk),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.darkNavy,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    email,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        TextStyle(fontSize: 13, color: AppColors.secondaryText),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Stats card (real numbers)
-                  StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                    stream: _tripsStream,
-                    builder: (context, tripsSnapshot) =>
-                        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                    stream: _savedStream,
-                    builder: (context, savedSnapshot) {
-                      final tripsData = tripsSnapshot.data;
-                      final stats = tripsData == null
-                          ? const _ProfileStats(0, 0, 0)
-                          : _statsFrom(
-                              tripsData, savedSnapshot.data?.docs.length ?? 0);
-                      final hours = stats.hours.toStringAsFixed(1);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 16),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondary,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          children: [
-                            _statCell(Icons.directions_bus_rounded, 'Trips',
-                                '${stats.trips}'),
-                            Container(
-                                width: 1,
-                                height: 40,
-                                color: AppColors.border),
-                            _statCell(Icons.bookmark_rounded, 'Saved',
-                                '${stats.saved}'),
-                            Container(
-                                width: 1,
-                                height: 40,
-                                color: AppColors.border),
-                            _statCell(Icons.schedule_rounded, 'Hours', hours),
-                            Container(
-                                width: 1,
-                                height: 40,
-                                color: AppColors.border),
-                            _statCell(Icons.flag_rounded, 'Ended early',
-                                '${stats.endedEarly}',
-                                color: AppColors.pinOrange),
-                          ],
-                        ),
-                      );
-                    },
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Menu Settings',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkNavy,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.cardBg,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: _strongBorder),
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                     child: Column(
                       children: [
-                        _menuRow(
-                          icon: Icons.badge_rounded,
-                          title: 'Personal Information',
-                          trailing: Icon(Icons.chevron_right_rounded,
-                              color: AppColors.secondaryText),
-                          onTap: () => _openSubpage(const PersonalInfoScreen()),
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 30,
+                              backgroundColor: AppColors.primary,
+                              child: Text(
+                                name.trim().isEmpty
+                                    ? '?'
+                                    : name
+                                        .trim()
+                                        .characters
+                                        .first
+                                        .toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.onPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.darkNavy,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        color: AppColors.secondaryText),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        Divider(height: 1, color: AppColors.border),
-                        _menuRow(
-                          icon: Icons.notification_important_rounded,
-                          title: 'Default Alert Preferences',
-                          trailing: Icon(Icons.chevron_right_rounded,
-                              color: AppColors.secondaryText),
-                          onTap: () => _openSubpage(
-                              const DefaultAlertPreferencesScreen()),
-                        ),
-                        Divider(height: 1, color: AppColors.border),
-                        _menuRow(
-                          icon: Icons.notifications_rounded,
-                          title: 'Notification Settings',
-                          trailing: Icon(Icons.chevron_right_rounded,
-                              color: AppColors.secondaryText),
-                          onTap: () =>
-                              _openSubpage(const NotificationSettingsScreen()),
-                        ),
-                        Divider(height: 1, color: AppColors.border),
-                        _menuRow(
-                          icon: themeController.isDarkMode
-                              ? Icons.dark_mode_rounded
-                              : Icons.light_mode_rounded,
-                          title: 'Dark Mode',
-                          trailing: Switch(
-                            value: themeController.isDarkMode,
-                            onChanged: themeController.setDarkMode,
+                        const SizedBox(height: 20),
+
+                        // Stats card (real numbers)
+                        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                          stream: _tripsStream,
+                          builder: (context, tripsSnapshot) => StreamBuilder<
+                              QuerySnapshot<Map<String, dynamic>>>(
+                            stream: _savedStream,
+                            builder: (context, savedSnapshot) {
+                              final tripsData = tripsSnapshot.data;
+                              final stats = tripsData == null
+                                  ? const _ProfileStats(0, 0, 0)
+                                  : _statsFrom(tripsData,
+                                      savedSnapshot.data?.docs.length ?? 0);
+                              final hours = stats.hours.toStringAsFixed(1);
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 16),
+                                decoration: BoxDecoration(
+                                  color: AppColors.cardBg,
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Row(
+                                  children: [
+                                    _statCell(Icons.directions_bus_rounded,
+                                        'Trips', '${stats.trips}'),
+                                    Container(
+                                        width: 1,
+                                        height: 40,
+                                        color: AppColors.border),
+                                    _statCell(Icons.bookmark_rounded, 'Saved',
+                                        '${stats.saved}'),
+                                    Container(
+                                        width: 1,
+                                        height: 40,
+                                        color: AppColors.border),
+                                    _statCell(
+                                        Icons.schedule_rounded, 'Hours', hours),
+                                    Container(
+                                        width: 1,
+                                        height: 40,
+                                        color: AppColors.border),
+                                    _statCell(Icons.flag_rounded, 'Ended early',
+                                        '${stats.endedEarly}',
+                                        color: AppColors.pinOrange),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                         ),
-                        Divider(height: 1, color: AppColors.border),
-                        _menuRow(
-                          icon: Icons.help_rounded,
-                          title: 'Help & Support',
-                          trailing: Icon(Icons.chevron_right_rounded,
-                              color: AppColors.secondaryText),
-                          onTap: () => _openSubpage(const HelpSupportScreen()),
-                        ),
-                        Divider(height: 1, color: AppColors.border),
-                        // كان مكتوب "Verified" دايماً؛ دلوقتي بيعكس حالة
-                        // الإيميل الفعلية من Firebase.
-                        _menuRow(
-                          icon: Icons.verified_user_rounded,
-                          title: 'Account Status',
-                          trailing: Text(
-                            emailVerified ? 'Verified' : 'Not verified',
+                        const SizedBox(height: 24),
+
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Menu Settings',
                             style: TextStyle(
-                              color: emailVerified
-                                  ? AppColors.pinGreen
-                                  : AppColors.pinOrange,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.darkNavy,
                             ),
                           ),
                         ),
+                        const SizedBox(height: 10),
+                        Column(
+                          children: [
+                            _menuRow(
+                              icon: Icons.badge_rounded,
+                              title: 'Personal Information',
+                              trailing: Icon(Icons.chevron_right_rounded,
+                                  color: AppColors.secondaryText),
+                              onTap: () =>
+                                  _openSubpage(const PersonalInfoScreen()),
+                            ),
+                            _menuRow(
+                              icon: Icons.notification_important_rounded,
+                              title: 'Default Alert Preferences',
+                              trailing: Icon(Icons.chevron_right_rounded,
+                                  color: AppColors.secondaryText),
+                              onTap: () => _openSubpage(
+                                  const DefaultAlertPreferencesScreen()),
+                            ),
+                            _menuRow(
+                              icon: Icons.notifications_rounded,
+                              title: 'Notification Settings',
+                              trailing: Icon(Icons.chevron_right_rounded,
+                                  color: AppColors.secondaryText),
+                              onTap: () => _openSubpage(
+                                  const NotificationSettingsScreen()),
+                            ),
+                            _menuRow(
+                              icon: themeController.isDarkMode
+                                  ? Icons.dark_mode_rounded
+                                  : Icons.light_mode_rounded,
+                              title: 'Dark Mode',
+                              trailing: Switch(
+                                value: themeController.isDarkMode,
+                                onChanged: themeController.setDarkMode,
+                              ),
+                            ),
+                            _menuRow(
+                              icon: Icons.help_rounded,
+                              title: 'Help & Support',
+                              trailing: Icon(Icons.chevron_right_rounded,
+                                  color: AppColors.secondaryText),
+                              onTap: () =>
+                                  _openSubpage(const HelpSupportScreen()),
+                            ),
+                            // كان مكتوب "Verified" دايماً؛ دلوقتي بيعكس حالة
+                            // الإيميل الفعلية من Firebase.
+                            _menuRow(
+                              icon: Icons.verified_user_rounded,
+                              title: 'Account Status',
+                              trailing: Text(
+                                emailVerified ? 'Verified' : 'Not verified',
+                                style: TextStyle(
+                                  color: emailVerified
+                                      ? AppColors.pinGreen
+                                      : AppColors.pinOrange,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        // Log out (mockup: separate card, red)
+                        _menuRow(
+                          icon: Icons.logout_rounded,
+                          title: 'Log Out',
+                          titleColor: AppColors.alert,
+                          iconColor: AppColors.alert,
+                          onTap: _confirmLogout,
+                        ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  // Log out (mockup: separate card, red)
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.cardBg,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: _strongBorder),
-                    ),
-                    child: _menuRow(
-                      icon: Icons.logout_rounded,
-                      title: 'Log Out',
-                      titleColor: AppColors.alertRed,
-                      iconColor: AppColors.alertRed,
-                      onTap: _confirmLogout,
-                    ),
-                  ),
-                ],
                     ),
                   ),
                 ),

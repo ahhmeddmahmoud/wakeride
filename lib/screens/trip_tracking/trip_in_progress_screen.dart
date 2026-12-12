@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_text.dart';
 import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
 import '../../data/services/geofence_service.dart';
@@ -19,18 +20,20 @@ class TripInProgressScreen extends StatefulWidget {
 }
 
 class _TripInProgressScreenState extends State<TripInProgressScreen> {
-  // This screen is always dark by design (mockup: Active Trip), independent
-  // of the app theme.
-  static const Color _bg = Color(0xFF141A33);
-  static const Color _card = Color(0xFF1F2747);
-  static const Color _cardSoft = Color(0xFF283156);
-  static const Color _border = Color(0xFF343D63);
-  static const Color _textSecondary = Color(0xFFA9B0CC);
-
   final MapController _mapController = MapController();
   bool _mapReady = false;
   bool _ending = false; // blocks a second End Trip tap
   RoadRoute? _roadRoute;
+
+  // The map follows the app theme: light map by day, dark map by night.
+  bool get _dark => Theme.of(context).brightness == Brightness.dark;
+  Color get _sheetColor =>
+      _dark ? AppColors.darkSurface : AppColors.lightBackground;
+  Color get _innerCardColor =>
+      _dark ? AppColors.darkBackground : AppColors.lightSurface;
+
+  /// The stop and the alarm "rings" are coral in both themes (see the mockup).
+  static const Color _coral = AppColors.darkAlert;
 
   @override
   void initState() {
@@ -66,78 +69,158 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
     });
   }
 
-  Widget _mapControl(IconData icon, VoidCallback onPressed) => Material(
-        color: _card,
+  Widget _mapControl(IconData icon, String label, VoidCallback onPressed) =>
+      Material(
+        color: _sheetColor,
         elevation: 3,
         shape: const CircleBorder(),
         child: IconButton(
+          tooltip: label,
           onPressed: onPressed,
-          icon: Icon(icon, size: 20, color: Colors.white),
-          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          icon: Icon(icon, size: 22, color: AppColors.darkNavy),
         ),
       );
 
-  /// The rider's stop with the alarm "rings" around it.
+  /// The bus: a white disc with the vehicle icon and a sleeping "z z Z".
+  Widget _busMarker(IconData icon) {
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.lightPrimary, width: 3),
+            boxShadow: const [
+              BoxShadow(color: Color(0x33000000), blurRadius: 6),
+            ],
+          ),
+          child: Icon(icon, size: 22, color: AppColors.lightPrimary),
+        ),
+        Positioned(
+          top: -22,
+          right: -10,
+          child: Text(
+            'z z Z',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: _dark ? Colors.white : AppColors.lightText,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The rider's stop: a coral bell with the alarm "rings" around it.
   Widget _stopMarker() {
     Widget ring(double size, double alpha) => Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(
-                color: AppColors.primary.withValues(alpha: alpha), width: 2),
+            border:
+                Border.all(color: _coral.withValues(alpha: alpha), width: 1.5),
           ),
         );
     return Stack(
       alignment: Alignment.center,
       children: [
-        ring(94, 0.2),
-        ring(66, 0.4),
-        ring(42, 0.65),
-        const CircleAvatar(
-          radius: 11,
-          backgroundColor: AppColors.primary,
-          child: CircleAvatar(radius: 4, backgroundColor: Colors.white),
+        ring(96, 0.22),
+        ring(72, 0.4),
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: _coral,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2),
+          ),
+          child: const Icon(Icons.notifications_active_outlined,
+              size: 24, color: AppColors.darkOnPrimary),
         ),
       ],
     );
   }
 
-  Widget _statColumn(String label, String value) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: _cardSoft,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _border),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
+  /// "Alarm on · GPS good" pill; longer hint only when the signal is not good.
+  Widget _statusPill(TripRepository tripRepo) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: GeofenceService.instance.weakSignal,
+      builder: (context, weakSignal, _) {
+        final lost = tripRepo.gpsLost;
+        final weak = weakSignal && !lost;
+        final String title = lost
+            ? 'GPS lost · alarm on'
+            : weak
+                ? 'Alarm on · GPS weak'
+                : 'Alarm on · GPS good';
+        final String? hint = lost
+            ? 'Using time estimate - alarm still on'
+            : weak
+                ? 'Waiting for a clearer fix - go near a window or outside'
+                : null;
+        final dotColor = lost
+            ? AppColors.alert
+            : weak
+                ? AppColors.pinOrange
+                : AppColors.primary;
+        return Semantics(
+          liveRegion: true,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: _sheetColor.withValues(alpha: 0.96),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(color: Color(0x26000000), blurRadius: 8),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 9,
+                  height: 9,
+                  decoration:
+                      BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.darkNavy,
+                        ),
+                      ),
+                      if (hint != null)
+                        Text(
+                          hint,
+                          style: TextStyle(
+                              fontSize: 12, color: AppColors.secondaryText),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: const TextStyle(fontSize: 12, color: _textSecondary),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      );
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -155,15 +238,19 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
     final speedMps = tripRepo.currentSpeedMps;
     final totalMeters = (trip?.distanceKm ?? 0) * 1000;
 
-    final String remainingText;
+    final String distanceValue;
+    final String distanceUnit;
     if (remainingMeters == null) {
       // No GPS fix yet: the planned distance is measured from the picked
       // start point, not from where the phone is, so don't show it as live.
-      remainingText = '--';
+      distanceValue = '--';
+      distanceUnit = 'km';
     } else if (remainingMeters < 1000) {
-      remainingText = '${remainingMeters.round()} m';
+      distanceValue = '${remainingMeters.round()}';
+      distanceUnit = 'm';
     } else {
-      remainingText = '${(remainingMeters / 1000).toStringAsFixed(1)} km';
+      distanceValue = (remainingMeters / 1000).toStringAsFixed(1);
+      distanceUnit = 'km';
     }
 
     final int etaMinutes;
@@ -177,21 +264,25 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
     }
 
     final speedKmh = ((speedMps ?? 0) * 3.6).round();
-    final progress = (remainingMeters != null && totalMeters > 0)
-        ? (1 - remainingMeters / totalMeters).clamp(0.0, 1.0)
-        : 0.0;
 
     // "Microbus · ميكروباص" → "Microbus" (لغة واحدة، زي شاشة الـ Home)
     final transportLabel = trip?.transportMode.label.split('·').first.trim();
+    final radius = trip?.alertRadiusMeters.toInt() ?? 300;
+    final dark = _dark;
+    final routePoints = _roadRoute?.points ?? [currentPos, destPos];
 
-    // أيقونات الـ status bar فاتحة عشان تبان على الخلفية الداكنة
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: dark
+          ? SystemUiOverlayStyle.light
+              .copyWith(statusBarColor: Colors.transparent)
+          : SystemUiOverlayStyle.dark
+              .copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
-        backgroundColor: _bg,
+        backgroundColor:
+            dark ? AppColors.darkBackground : const Color(0xFFE9EDF2),
         body: Stack(
           children: [
-            // Interactive Map Area (dark tiles)
+            // Interactive map, same style family as the app theme.
             FlutterMap(
               mapController: _mapController,
               options: MapOptions(
@@ -210,10 +301,11 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                 },
               ),
               children: [
-                // Esri World Dark Gray Canvas: free dark basemap, no API key.
+                // Esri Gray Canvas (light / dark): free, no API key.
                 TileLayer(
-                  urlTemplate:
-                      'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                  urlTemplate: dark
+                      ? 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+                      : 'https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
                   maxZoom: 16,
                   userAgentPackageName: 'com.wakeride.wakeride',
                   tileProvider: NetworkTileProvider(
@@ -225,240 +317,265 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                 PolylineLayer(
                   polylines: [
                     Polyline(
-                      points: _roadRoute?.points ?? [currentPos, destPos],
-                      strokeWidth: 5.0,
-                      color: AppColors.accent,
+                      points: routePoints,
+                      strokeWidth: 6.0,
+                      color: AppColors.primary,
+                      borderStrokeWidth: 2,
+                      borderColor: dark
+                          ? AppColors.darkBackground
+                          : AppColors.lightBackground,
+                      strokeCap: StrokeCap.round,
+                      strokeJoin: StrokeJoin.round,
                     ),
                   ],
                 ),
                 MarkerLayer(
                   markers: [
-                    Marker(
-                      point: currentPos,
-                      width: 40,
-                      height: 40,
-                      child: const CircleAvatar(
-                        backgroundColor: Colors.white,
-                        child: CircleAvatar(
-                          radius: 16,
-                          backgroundColor: AppColors.primary,
-                          child: Icon(Icons.navigation,
-                              color: AppColors.onPrimary, size: 18),
+                    if (trip != null)
+                      Marker(
+                        point: trip.startLocation,
+                        width: 22,
+                        height: 22,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border:
+                                Border.all(color: AppColors.primary, width: 4),
+                          ),
                         ),
                       ),
-                    ),
                     Marker(
                       point: destPos,
                       width: 96,
                       height: 96,
                       child: _stopMarker(),
                     ),
+                    Marker(
+                      point: currentPos,
+                      width: 64,
+                      height: 64,
+                      child: _busMarker(
+                          trip?.transportMode.icon ?? Icons.directions_bus),
+                    ),
                   ],
                 ),
                 MediaQuery.withClampedTextScaling(
                   maxScaleFactor: 1,
                   child: SimpleAttributionWidget(
-                  source: const Text(
-                    'Esri, © OpenStreetMap contributors',
-                    style: TextStyle(color: _textSecondary, fontSize: 11),
+                    source: Text(
+                      'Esri, © OpenStreetMap contributors',
+                      style: TextStyle(
+                          color: AppColors.secondaryText, fontSize: 11),
+                    ),
+                    backgroundColor: _sheetColor.withValues(alpha: 0.8),
+                    onTap: () => launchUrl(
+                      Uri.parse(
+                          'https://www.esri.com/en-us/legal/terms/full-master-agreement'),
+                      mode: LaunchMode.externalApplication,
+                    ),
                   ),
-                  onTap: () => launchUrl(
-                    Uri.parse(
-                        'https://www.esri.com/en-us/legal/terms/full-master-agreement'),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
                 ),
               ],
             ),
 
-            Positioned(
-              right: 16,
-              // Below the header, which grows with the font size.
-              top: 60 + MediaQuery.textScalerOf(context).scale(52),
-              child: Column(
-                children: [
-                  _mapControl(Icons.add, () {
-                    final camera = _mapController.camera;
-                    _mapController.move(camera.center,
-                        (camera.zoom + 1).clamp(3.0, 18.0).toDouble());
-                  }),
-                  const SizedBox(height: 8),
-                  _mapControl(Icons.remove, () {
-                    final camera = _mapController.camera;
-                    _mapController.move(camera.center,
-                        (camera.zoom - 1).clamp(3.0, 18.0).toDouble());
-                  }),
-                  const SizedBox(height: 8),
-                  _mapControl(Icons.my_location, () {
-                    _mapController.move(currentPos, 15);
-                  }),
-                ],
-              ),
-            ),
-
-            // Header Overlay
+            // Status pill (left) and map controls (right), below the status bar.
             SafeArea(
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: _card,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _border),
-                    boxShadow: [
-                      BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.3),
-                          blurRadius: 10),
-                    ],
-                  ),
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: GeofenceService.instance.weakSignal,
-                    builder: (context, weakSignal, _) {
-                      final lost = tripRepo.gpsLost;
-                      final weak = weakSignal && !lost;
-                      return Row(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _statusPill(tripRepo),
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            lost
-                                ? Icons.gps_off_rounded
-                                : weak
-                                    ? Icons.gps_not_fixed_rounded
-                                    : Icons.gps_fixed_rounded,
-                            color: lost
-                                ? AppColors.alertRed
-                                : weak
-                                    ? AppColors.pinOrange
-                                    : AppColors.accent,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                    lost
-                                        ? 'GPS Signal Lost'
-                                        : weak
-                                            ? 'GPS Signal Weak'
-                                            : 'Live GPS Tracking Active',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        color: Colors.white)),
-                                Text(
-                                    lost
-                                        ? 'Using time estimate - alarm still on'
-                                        : weak
-                                            ? 'Waiting for a clearer fix - go near a window or outside'
-                                            : 'The alarm rings ${trip?.alertRadiusMeters.toInt() ?? 300} m before your stop',
-                                    style: const TextStyle(
-                                        fontSize: 11, color: _textSecondary)),
-                              ],
-                            ),
-                          ),
+                          _mapControl(Icons.add, 'Zoom in', () {
+                            final camera = _mapController.camera;
+                            _mapController.move(camera.center,
+                                (camera.zoom + 1).clamp(3.0, 18.0).toDouble());
+                          }),
+                          const SizedBox(height: 8),
+                          _mapControl(Icons.remove, 'Zoom out', () {
+                            final camera = _mapController.camera;
+                            _mapController.move(camera.center,
+                                (camera.zoom - 1).clamp(3.0, 18.0).toDouble());
+                          }),
+                          const SizedBox(height: 8),
+                          _mapControl(Icons.my_location, 'My location', () {
+                            _mapController.move(currentPos, 15);
+                          }),
                         ],
-                      );
-                    },
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
 
-            // Bottom Control Card
+            // Bottom sheet
             Positioned(
-              left: 16,
-              right: 16,
-              bottom: 24,
+              left: 0,
+              right: 0,
+              bottom: 0,
               child: Container(
-                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: _card,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: _border),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        blurRadius: 15),
+                  color: _sheetColor,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(28)),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x33000000), blurRadius: 16),
                   ],
                 ),
-                // Scrolls instead of covering the header on short screens.
+                // Scrolls instead of covering the map on short screens.
                 constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.62,
                 ),
-                child: SingleChildScrollView(
-                  child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+                child: SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Destination',
-                                  style: TextStyle(
-                                      fontSize: 12, color: _textSecondary)),
-                              Text(
-                                trip?.destinationName ?? 'University',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white),
+                        Text(
+                          "Sleep well, I'm watching the road.",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                label:
+                                    'Remaining distance $distanceValue $distanceUnit',
+                                child: ExcludeSemantics(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.baseline,
+                                      textBaseline: TextBaseline.alphabetic,
+                                      children: [
+                                        Text(
+                                          distanceValue,
+                                          style: TextStyle(
+                                            fontSize: 60,
+                                            height: 1.1,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.darkNavy,
+                                            fontFeatures: kTabularFigures,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          distanceUnit,
+                                          style: TextStyle(
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.darkNavy,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
-                              if (trip != null)
-                                Row(
+                            ),
+                            const SizedBox(width: 12),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '$etaMinutes min',
+                                    style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.darkNavy,
+                                      fontFeatures: kTabularFigures,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '$speedKmh km/h'
+                                    '${transportLabel == null ? '' : ' · $transportLabel'}',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.secondaryText,
+                                      fontFeatures: kTabularFigures,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          constraints: const BoxConstraints(minHeight: 64),
+                          decoration: BoxDecoration(
+                            color: _innerCardColor,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.notifications_active_outlined,
+                                  size: 24, color: AppColors.alert),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(trip.transportMode.icon,
-                                        size: 14, color: _textSecondary),
-                                    const SizedBox(width: 4),
                                     Text(
-                                      '${transportLabel ?? ''} · $speedKmh km/h',
-                                      style: const TextStyle(
-                                          fontSize: 12, color: _textSecondary),
+                                      trip?.destinationName ?? 'University',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.darkNavy,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'We ring $radius m before it',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.secondaryText,
+                                        fontFeatures: kTabularFigures,
+                                      ),
                                     ),
                                   ],
                                 ),
+                              ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 6,
-                        backgroundColor: _cardSoft,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.accent),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        _statColumn('Remaining', remainingText),
-                        const SizedBox(width: 12),
-                        _statColumn('To your stop', '$etaMinutes min'),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
+                        const SizedBox(height: 16),
                         // Test shortcut: only in debug builds.
                         if (kDebugMode) ...[
-                        Expanded(
-                          child: OutlinedButton(
+                          OutlinedButton(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.accent,
-                              side: const BorderSide(color: AppColors.accent),
+                              foregroundColor: AppColors.primary,
+                              side: BorderSide(color: AppColors.primary),
                               minimumSize: const Size(0, 48),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
@@ -468,47 +585,46 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                               Navigator.pushNamed(context, '/wakeup_alert');
                             },
                             child: const Text('Test Alert',
-                                style: TextStyle(fontSize: 13)),
+                                style: TextStyle(fontSize: 14)),
                           ),
-                        ),
-                        const SizedBox(width: 10),
+                          const SizedBox(height: 10),
                         ],
-                        Expanded(
-                          flex: 2,
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFFF8F80),
-                              side: const BorderSide(
-                                  color: Color(0xFFFF8F80), width: 1.5),
-                              minimumSize: const Size(0, 52),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.alert,
+                            side: BorderSide(color: AppColors.alert, width: 2),
+                            minimumSize: const Size(0, 56),
+                            textStyle: const TextStyle(
+                              fontFamily: 'IBMPlexSansArabic',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
                             ),
-                            onPressed: () async {
-                              if (_ending) return;
-                              _ending = true;
-                              // Work out what really happened before the
-                              // trip data is cleared by endTrip().
-                              final remaining = tripRepo.remainingDistanceMeters;
-                              final radius = trip?.alertRadiusMeters ?? 0;
-                              final arrived = tripRepo.alertTriggered ||
-                                  (remaining != null && remaining <= radius);
-                              await tripRepo.endTrip(arrived: arrived);
-                              if (!context.mounted) return;
-                              Navigator.pushReplacementNamed(
-                                context,
-                                '/trip_completed',
-                                arguments: <String, dynamic>{'arrived': arrived},
-                              );
-                            },
-                            child: const Text('End Trip'),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
                           ),
+                          onPressed: () async {
+                            if (_ending) return;
+                            _ending = true;
+                            // Work out what really happened before the
+                            // trip data is cleared by endTrip().
+                            final remaining = tripRepo.remainingDistanceMeters;
+                            final radius = trip?.alertRadiusMeters ?? 0;
+                            final arrived = tripRepo.alertTriggered ||
+                                (remaining != null && remaining <= radius);
+                            await tripRepo.endTrip(arrived: arrived);
+                            if (!context.mounted) return;
+                            Navigator.pushReplacementNamed(
+                              context,
+                              '/trip_completed',
+                              arguments: <String, dynamic>{'arrived': arrived},
+                            );
+                          },
+                          child: const Text('End Trip'),
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
                 ),
               ),
             ),

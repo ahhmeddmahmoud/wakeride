@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/services/user_prefs_service.dart';
 
@@ -42,7 +43,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return switch (type) {
       'trip_started' => (Icons.play_arrow_rounded, AppColors.primaryInk),
       'trip_completed' => (Icons.check_circle_rounded, AppColors.pinGreen),
-      'wake_alert' => (Icons.notifications_active_rounded, AppColors.alertRed),
+      'wake_alert' => (Icons.notifications_active_rounded, AppColors.alert),
       'trip_saved' => (Icons.bookmark_rounded, AppColors.pinOrange),
       _ => (Icons.notifications_none_rounded, AppColors.secondaryText),
     };
@@ -59,46 +60,23 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.maybePop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: AppBackHeader(
+                title: 'Notifications',
+                trailing: _entries.isEmpty
+                    ? null
+                    : TextButton(
+                        onPressed: _clearAll,
+                        style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48)),
+                        child: Text(
+                          'Clear all',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.alert),
+                        ),
                       ),
-                      child: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 18, color: AppColors.darkNavy),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      'Notifications',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkNavy,
-                      ),
-                    ),
-                  ),
-                  if (_entries.isNotEmpty)
-                    TextButton(
-                      onPressed: _clearAll,
-                      child: const Text(
-                        'Clear all',
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.alertRed),
-                      ),
-                    ),
-                ],
               ),
             ),
             Expanded(
@@ -116,10 +94,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   color: AppColors.secondary,
                                   shape: BoxShape.circle,
                                 ),
-                                child: Icon(
-                                    Icons.notifications_none_rounded,
-                                    size: 34,
-                                    color: AppColors.primaryInk),
+                                child: Icon(Icons.notifications_none_rounded,
+                                    size: 34, color: AppColors.primaryInk),
                               ),
                               const SizedBox(height: 14),
                               Text(
@@ -141,7 +117,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           ),
                         )
                       : ListView.separated(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                           itemCount: _entries.length,
                           separatorBuilder: (_, __) =>
                               const SizedBox(height: 10),
@@ -152,24 +128,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
                                 color: AppColors.cardBg,
-                                borderRadius: BorderRadius.circular(14),
-                                border:
-                                    Border.all(color: AppColors.border),
+                                borderRadius: BorderRadius.circular(16),
                               ),
                               child: Row(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.secondary,
-                                      borderRadius:
-                                          BorderRadius.circular(10),
-                                    ),
-                                    child: Icon(icon,
-                                        size: 18, color: color),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Icon(icon, size: 24, color: color),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -180,7 +146,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         Text(
                                           entry.title,
                                           style: TextStyle(
-                                            fontSize: 14,
+                                            fontSize: 15,
                                             fontWeight: FontWeight.w600,
                                             color: AppColors.darkNavy,
                                           ),
@@ -190,10 +156,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           Text(
                                             entry.body,
                                             style: TextStyle(
-                                              fontSize: 12,
+                                              fontSize: 13,
                                               height: 1.4,
-                                              color: AppColors
-                                                  .secondaryText,
+                                              color: AppColors.secondaryText,
                                             ),
                                           ),
                                         ],
@@ -202,9 +167,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                           DateFormat('MMM d, h:mm a')
                                               .format(entry.timestamp),
                                           style: TextStyle(
-                                            fontSize: 11,
-                                            color: AppColors
-                                                .secondaryText,
+                                            fontSize: 12,
+                                            color: AppColors.secondaryText,
                                           ),
                                         ),
                                       ],

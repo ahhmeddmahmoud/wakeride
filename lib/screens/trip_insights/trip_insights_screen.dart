@@ -3,16 +3,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
 import '../widgets/cached_stream_builder.dart';
 
 class TripInsightsScreen extends StatelessWidget {
   const TripInsightsScreen({super.key});
-
-  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
-  static Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   static String _formatMinutes(int minutes) {
     if (minutes < 60) return '$minutes min';
@@ -22,42 +19,12 @@ class TripInsightsScreen extends StatelessWidget {
   }
 
   Widget _header(BuildContext context) {
-    // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
-        child: Row(
-          children: [
-            if (Navigator.canPop(context)) ...[
-              GestureDetector(
-                onTap: () => Navigator.maybePop(context),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.cardBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _strongBorder),
-                  ),
-                  child: Icon(Icons.arrow_back_ios_new_rounded,
-                      size: 18, color: AppColors.darkNavy),
-                ),
-              ),
-              const SizedBox(width: 14),
-            ],
-            Expanded(
-              child: Text(
-                'Trip Insights',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.darkNavy,
-                ),
-              ),
-            ),
-          ],
-        ),
+      padding:
+          EdgeInsets.fromLTRB(Navigator.canPop(context) ? 8 : 20, 8, 16, 0),
+      child: AppBackHeader(
+        title: 'Trip Insights',
+        showBack: Navigator.canPop(context),
       ),
     );
   }
@@ -69,7 +36,6 @@ class TripInsightsScreen extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.cardBg,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _strongBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,8 +55,8 @@ class TripInsightsScreen extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
                 color: AppColors.darkNavy,
               ),
             ),
@@ -110,8 +76,7 @@ class TripInsightsScreen extends StatelessWidget {
     context.watch<ThemeController>(); // rebuild on dark mode toggle
     final user = FirebaseAuth.instance.currentUser;
     // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
-    final pageBackground =
-        AppColors.isDarkMode ? AppColors.background : Colors.white;
+    final pageBackground = AppColors.background;
 
     if (user == null) {
       return Scaffold(
@@ -217,7 +182,7 @@ class TripInsightsScreen extends StatelessWidget {
                                 'Distance',
                                 '${totalKm.toStringAsFixed(1)} km',
                                 Icons.map_rounded,
-                                AppColors.pinGreen),
+                                AppColors.primaryInk),
                           ],
                         ),
                         const SizedBox(height: 12),
@@ -227,7 +192,7 @@ class TripInsightsScreen extends StatelessWidget {
                                 Icons.timer_rounded, AppColors.primaryInk),
                             const SizedBox(width: 12),
                             _statCard('Ended Early', '$endedEarlyTrips',
-                                Icons.flag_rounded, AppColors.pinOrange),
+                                Icons.flag_rounded, AppColors.primaryInk),
                           ],
                         ),
                         if (noTripsYet) ...[
@@ -245,7 +210,6 @@ class TripInsightsScreen extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: AppColors.cardBg,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: _strongBorder),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

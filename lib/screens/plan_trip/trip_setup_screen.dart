@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
+import '../widgets/app_ui.dart';
 import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
 import '../../data/services/geocoding_service.dart';
@@ -81,10 +82,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
   bool _hasCustomStart = false;
 
   List<TripModel> _userTripHistory = [];
-
-  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
-  Color get _strongBorder =>
-      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCDD1E0);
 
   @override
   void initState() {
@@ -271,8 +268,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         'transportModeLabel': _selectedTransportMode.label,
         'alertRadiusMeters': _selectedRadiusMeters,
         'savedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true))
-          .catchError((Object e) {
+      }, SetOptions(merge: true)).catchError((Object e) {
         debugPrint('Firestore write failed (${e.runtimeType}).');
       }));
       await UserPrefsService.logEvent(
@@ -512,8 +508,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           'status': 'in_progress',
           'alertSound': _alertSound,
           'alertVibration': _alertVibration,
-        })
-            .catchError((Object e) {
+        }).catchError((Object e) {
           debugPrint('Firestore write failed (${e.runtimeType}).');
         }));
         await UserPrefsService.logEvent(
@@ -563,10 +558,10 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
+        SnackBar(
+          content: const Text(
               'Could not start the trip. Check your connection and try again.'),
-          backgroundColor: AppColors.alertRed,
+          backgroundColor: AppColors.alert,
         ),
       );
     } finally {
@@ -575,35 +570,11 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
   }
 
   Widget _buildTransportChip(TransportMode mode) {
-    final isSelected = _selectedTransportMode == mode;
-    return GestureDetector(
+    return AppChoiceChip(
+      label: mode.label.split(' · ').first,
+      icon: mode.icon,
+      selected: _selectedTransportMode == mode,
       onTap: () => setState(() => _selectedTransportMode = mode),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : AppColors.cardBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : _strongBorder,
-          ),
-        ),
-        child: Column(
-          children: [
-            Icon(mode.icon,
-                size: 24,
-                color: isSelected ? AppColors.onPrimary : AppColors.darkNavy),
-            const SizedBox(height: 6),
-            Text(
-              mode.label.split(' · ').first,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isSelected ? AppColors.onPrimary : AppColors.darkNavy,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -616,78 +587,31 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
   }
 
   Widget _buildRadiusOption(double radius, String label) {
-    final isSelected = _selectedRadiusMeters == radius;
     return Expanded(
-      child: GestureDetector(
+      child: AppChoiceChip(
+        label: label,
+        selected: _selectedRadiusMeters == radius,
         onTap: () => setState(() => _selectedRadiusMeters = radius),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary : AppColors.cardBg,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: isSelected ? AppColors.primary : _strongBorder,
-            ),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isSelected ? AppColors.onPrimary : AppColors.darkNavy),
-            ),
-          ),
-        ),
       ),
     );
   }
 
-  Widget _buildAlertTypeOption(String label, int value) {
-    final isSelected = _alertType == value;
-    return InkWell(
-      onTap: () => setState(() => _alertType = value),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected ? AppColors.primaryInk : _strongBorder,
-                  width: 2,
-                ),
-              ),
-              child: isSelected
-                  ? Center(
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryInk,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.darkNavy,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  /// Sound / Vibration toggles. The three stored states are unchanged
+  /// (0 = sound, 1 = vibration, 2 = both); at least one stays on.
+  void _toggleAlertSound() {
+    if (_alertSound && _alertVibration) {
+      setState(() => _alertType = 1);
+    } else if (!_alertSound) {
+      setState(() => _alertType = 2);
+    }
+  }
+
+  void _toggleAlertVibration() {
+    if (_alertSound && _alertVibration) {
+      setState(() => _alertType = 0);
+    } else if (!_alertVibration) {
+      setState(() => _alertType = 2);
+    }
   }
 
   @override
@@ -730,61 +654,30 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Header
-                    Row(
-                      children: [
-                        GestureDetector(
-                          onTap: () => Navigator.maybePop(context),
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: AppColors.cardBg,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: _strongBorder),
-                            ),
-                            child: Icon(Icons.arrow_back_ios_new_rounded,
-                                size: 18, color: AppColors.darkNavy),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            'Trip Setup',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.darkNavy,
-                            ),
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: _isSavingRoute ? null : _savePlannedRoute,
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: AppColors.cardBg,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: _strongBorder),
-                            ),
-                            child: _isSavingRoute
-                                ? const Padding(
-                                    padding: EdgeInsets.all(10),
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : Icon(Icons.bookmark_border_rounded,
-                                    size: 20, color: AppColors.primaryInk),
-                          ),
-                        ),
-                      ],
+                    AppBackHeader(
+                      title: 'Trip Setup',
+                      trailing: IconButton(
+                        tooltip: 'Save route',
+                        onPressed: _isSavingRoute ? null : _savePlannedRoute,
+                        constraints: const BoxConstraints.tightFor(
+                            width: 48, height: 48),
+                        icon: _isSavingRoute
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : Icon(Icons.bookmark_border_rounded,
+                                size: 24, color: AppColors.primaryInk),
+                      ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
 
                     // Start card
                     Text('Start',
@@ -798,7 +691,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.cardBg,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: _strongBorder),
                       ),
                       child: Row(
                         children: [
@@ -838,6 +730,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                           ),
                           TextButton(
                             onPressed: _changeStart,
+                            style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48)),
                             child: const Text('Change'),
                           ),
                         ],
@@ -857,7 +751,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.cardBg,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: _strongBorder),
                       ),
                       child: Row(
                         children: [
@@ -895,6 +788,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                           ),
                           TextButton(
                             onPressed: () => Navigator.pop(context),
+                            style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48)),
                             child: const Text('Change'),
                           ),
                         ],
@@ -959,10 +854,28 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: AppColors.darkNavy)),
-                    const SizedBox(height: 6),
-                    _buildAlertTypeOption('Sound', 0),
-                    _buildAlertTypeOption('Vibration', 1),
-                    _buildAlertTypeOption('Sound + Vibration', 2),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppChoiceChip(
+                            label: 'Sound',
+                            icon: Icons.volume_up_outlined,
+                            selected: _alertSound,
+                            onTap: _toggleAlertSound,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: AppChoiceChip(
+                            label: 'Vibration',
+                            icon: Icons.vibration_rounded,
+                            selected: _alertVibration,
+                            onTap: _toggleAlertVibration,
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 16),
 
                     // Trip estimate
@@ -1007,7 +920,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
 
             // Start button
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: ElevatedButton(
                 onPressed: canStart ? () => _handleStartTrip(tripRepo) : null,
                 child: _isSaving
@@ -1015,7 +928,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: AppColors.primaryInk),
+                            strokeWidth: 2, color: AppColors.onPrimary),
                       )
                     : const Text('Start Trip'),
               ),
