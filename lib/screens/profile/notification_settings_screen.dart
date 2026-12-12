@@ -7,6 +7,10 @@ import '../../data/services/user_prefs_service.dart';
 class NotificationSettingsScreen extends StatelessWidget {
   const NotificationSettingsScreen({super.key});
 
+  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
+  static Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+
   Widget _toggleRow({
     required IconData icon,
     required String title,
@@ -43,8 +47,8 @@ class NotificationSettingsScreen extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: TextStyle(
-                      fontSize: 12, color: AppColors.secondaryText),
+                  style:
+                      TextStyle(fontSize: 12, color: AppColors.secondaryText),
                 ),
               ],
             ),
@@ -61,39 +65,49 @@ class NotificationSettingsScreen extends StatelessWidget {
     final prefs = context.watch<UserPrefsService>();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+      backgroundColor:
+          AppColors.isDarkMode ? AppColors.background : Colors.white,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.maybePop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => Navigator.maybePop(context),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.cardBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _strongBorder),
+                        ),
+                        child: Icon(Icons.arrow_back_ios_new_rounded,
+                            size: 18, color: AppColors.darkNavy),
                       ),
-                      child: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 18, color: AppColors.darkNavy),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Text(
-                    'Notification Settings',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.darkNavy,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Notification Settings',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.darkNavy,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Expanded(
@@ -105,14 +119,16 @@ class NotificationSettingsScreen extends StatelessWidget {
                     Text(
                       'These are master switches for the wake-up alarm. They apply on top of the alert type you pick for each trip.',
                       style: TextStyle(
-                          fontSize: 12, color: AppColors.secondaryText),
+                          fontSize: 13,
+                          height: 1.4,
+                          color: AppColors.secondaryText),
                     ),
                     const SizedBox(height: 16),
                     Container(
                       decoration: BoxDecoration(
                         color: AppColors.cardBg,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: _strongBorder),
                       ),
                       child: Column(
                         children: [
@@ -128,8 +144,7 @@ class NotificationSettingsScreen extends StatelessWidget {
                           _toggleRow(
                             icon: Icons.vibration_rounded,
                             title: 'Alarm Vibration',
-                            subtitle:
-                                'Vibrate when you approach your stop',
+                            subtitle: 'Vibrate when you approach your stop',
                             value: prefs.notifVibrationEnabled,
                             onChanged: prefs.setNotifVibrationEnabled,
                           ),
@@ -138,12 +153,12 @@ class NotificationSettingsScreen extends StatelessWidget {
                     ),
                     if (!prefs.notifSoundEnabled &&
                         !prefs.notifVibrationEnabled)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
                         child: Text(
                           'Both are off - the wake-up alarm will stay silent.',
                           style: TextStyle(
-                              fontSize: 12, color: AppColors.alertRed),
+                              fontSize: 13, color: AppColors.alertRed),
                         ),
                       ),
                   ],

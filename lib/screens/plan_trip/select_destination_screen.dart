@@ -5,14 +5,30 @@ import 'package:provider/provider.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
-import '../../data/metro_stations.dart';
 import '../../data/services/geocoding_service.dart';
 import 'trip_setup_screen.dart';
+
+/// Strips a leading Open Location Code (Plus Code), e.g. "WPMP+6VJ", from a
+/// reverse-geocoded place name. Returns an empty string for a bare Plus Code.
+String _dropPlusCode(String text) {
+  final trimmed = text.trim();
+  final match =
+      RegExp(r'^[A-Z0-9]{2,8}\+[A-Z0-9]{2,6}\s*[،,]?\s*').firstMatch(trimmed);
+  final withoutCode =
+      match == null ? trimmed : trimmed.substring(match.end).trim();
+  // A house number of 0 is a placeholder for "no number", not part of the
+  // name, so drop it ("0 عزبه السعادات" -> "عزبه السعادات").
+  return withoutCode
+      .split(RegExp(r'\s+'))
+      .where((word) => word != '0' && word != '٠')
+      .join(' ');
+}
 
 class SelectDestinationScreen extends StatefulWidget {
   const SelectDestinationScreen(
@@ -50,11 +66,17 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
   String? _selectedName;
   String? _selectedSubtitle;
 
-  // Metro station picker (active only when arriving with Metro selected)
-  MetroStation? _startStation;
-  bool _stationMode = true; // Metro Stations tab vs Map Search tab
-  bool _pickingStart = false; // From chip armed vs To chip armed
-  bool _stationCardHidden = false; // collapse list after destination picked
+  // The phone's real GPS position (blue dot). Used to show how far a
+  // destination is from you, and to tell same-named places apart.
+  LatLng? _myLocation;
+  bool _locating = false;
+  static const Distance _distance = Distance();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMyLocation(centerIfNoSelection: true);
+  }
 
   @override
   void dispose() {
@@ -62,6 +84,91 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
     _searchController.dispose();
     super.dispose();
   }
+
+  Future<void> _loadMyLocation({
+    bool recenter = false,
+    bool centerIfNoSelection = false,
+  }) async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        _showLocationMessage('Turn on Location to see where you are.');
+        return;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _showLocationMessage('Allow WakeRide to use your location.');
+        return;
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      if (!mounted) return;
+      final here = LatLng(position.latitude, position.longitude);
+      setState(() => _myLocation = here);
+      if (recenter || (centerIfNoSelection && _selectedLocation == null)) {
+        try {
+          _mapController.move(here, 16);
+        } catch (_) {
+          // Map not attached yet.
+        }
+      }
+    } catch (error) {
+      debugPrint('Location lookup failed (${error.runtimeType}).');
+      _showLocationMessage('Could not get your location. Try again outside.');
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  void _showLocationMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  LatLng? _suggestionLatLng(Map<String, dynamic> suggestion) {
+    try {
+      if (suggestion['device_geocoder'] == true) {
+        return LatLng(
+          (suggestion['latitude'] as num).toDouble(),
+          (suggestion['longitude'] as num).toDouble(),
+        );
+      }
+      final geometry = suggestion['geometry'] as Map<String, dynamic>?;
+      final coordinates = geometry?['coordinates'] as List<dynamic>?;
+      if (coordinates == null || coordinates.length < 2) return null;
+      return LatLng(
+        (coordinates[1] as num).toDouble(),
+        (coordinates[0] as num).toDouble(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  double? _metersFromMe(LatLng? point) {
+    final here = _myLocation;
+    if (here == null || point == null) return null;
+    return _distance.as(LengthUnit.Meter, here, point);
+  }
+
+  String _formatDistance(double meters) {
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
+
+  String _formatCoords(LatLng p) =>
+      '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}';
 
   String _suggestionTitle(Map<String, dynamic> suggestion) {
     if (suggestion['device_geocoder'] == true) {
@@ -74,8 +181,19 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
         'Place';
   }
 
-  String _suggestionSubtitle(Map<String, dynamic> suggestion) {
-    if (suggestion['device_geocoder'] == true) return 'Egypt';
+  String _suggestionSubtitle(Map<String, dynamic> suggestion,
+      {bool withDistance = true}) {
+    final base = _baseSubtitle(suggestion);
+    if (!withDistance) return base;
+    final meters = _metersFromMe(_suggestionLatLng(suggestion));
+    return meters == null ? base : '$base · ${_formatDistance(meters)} away';
+  }
+
+  String _baseSubtitle(Map<String, dynamic> suggestion) {
+    if (suggestion['device_geocoder'] == true) {
+      final point = _suggestionLatLng(suggestion);
+      return point == null ? 'Egypt' : _formatCoords(point);
+    }
     final properties = suggestion['properties'] as Map<String, dynamic>? ?? {};
     final parts = [
       properties['district'] ?? properties['suburb'],
@@ -192,6 +310,11 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       debugPrint('Device geocoder failed (${geocoderError.runtimeType}).');
     }
     if (!mounted || requestId != _requestId) return;
+    if (_myLocation != null) {
+      deviceResults.sort((a, b) =>
+          (_metersFromMe(_suggestionLatLng(a)) ?? double.infinity).compareTo(
+              _metersFromMe(_suggestionLatLng(b)) ?? double.infinity));
+    }
     setState(() {
       _suggestions = deviceResults;
       _showSuggestions = true;
@@ -205,325 +328,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
     });
   }
 
-  bool get _isMetro => widget.initialTransportMode == TransportMode.metro;
-
   void _onSearchChanged(String value) {
-    if (_isMetro && _stationMode) {
-      // Station list filters live; reopen it if it was collapsed.
-      setState(() => _stationCardHidden = false);
-    } else {
-      _fetchSuggestions(value);
-    }
-  }
-
-  List<MetroStation> get _filteredStations {
-    final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return cairoMetroStations;
-    return cairoMetroStations
-        .where((station) =>
-            station.nameEn.toLowerCase().contains(query) ||
-            station.nameAr.contains(query))
-        .toList();
-  }
-
-  void _selectStation(MetroStation station) {
-    FocusScope.of(context).unfocus();
-    if (_pickingStart) {
-      setState(() {
-        _startStation = station;
-        _pickingStart = false;
-        _searchController.clear();
-      });
-      return;
-    }
-    setState(() {
-      _selectedLocation = station.location;
-      _selectedName = station.nameAr;
-      _selectedSubtitle = 'Line ${station.lines.join(' + ')} - Cairo Metro';
-      _stationCardHidden = true;
-      _showSuggestions = false;
-      _suggestionMessage = null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        _mapController.move(station.location, 14.5);
-      } catch (_) {
-        // Map not attached yet; it opens centered on the selection anyway.
-      }
-    });
-  }
-
-  Widget _toggleTab(
-      String label, IconData icon, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? AppColors.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon,
-                size: 15,
-                color: active ? Colors.white : AppColors.secondaryText),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: active ? Colors.white : AppColors.secondaryText,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _endpointButton({
-    required IconData icon,
-    required String label,
-    required bool active,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? AppColors.secondary : AppColors.background,
-          borderRadius: BorderRadius.circular(10),
-          border:
-              Border.all(color: active ? AppColors.primary : AppColors.border),
-        ),
-        child: Row(
-          children: [
-            Icon(icon,
-                size: 16,
-                color: active ? AppColors.primary : AppColors.secondaryText),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: active ? AppColors.primary : AppColors.darkNavy,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _stationTiles(List<MetroStation> stations) {
-    final tiles = <Widget>[];
-    final grouped = _searchController.text.trim().isEmpty;
-    int? currentLine;
-    for (final station in stations) {
-      final line = station.lines.first;
-      if (grouped && line != currentLine) {
-        currentLine = line;
-        tiles.add(
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-            child: Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: Color(cairoMetroLineColors[line]!),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Line $line',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.secondaryText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-      tiles.add(
-        ListTile(
-          dense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-          leading: Icon(Icons.subway_rounded,
-              color: Color(cairoMetroLineColors[station.lines.first]!)),
-          title: Text(
-            station.nameAr,
-            style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-                color: AppColors.darkNavy),
-          ),
-          subtitle: Text(
-            station.nameEn,
-            style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
-          ),
-          trailing: station.isInterchange
-              ? Text(
-                  station.lines.map((line) => 'L$line').join('\u00B7'),
-                  style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.secondaryText),
-                )
-              : null,
-          onTap: () => _selectStation(station),
-        ),
-      );
-    }
-    if (stations.isEmpty) {
-      tiles.add(
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            'No station matches this name.',
-            style: TextStyle(color: AppColors.secondaryText, fontSize: 13),
-          ),
-        ),
-      );
-    }
-    return tiles;
-  }
-
-  Widget _buildMetroArea(List<BoxShadow> shadow) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Stations / Map Search toggle
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: AppColors.cardBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border),
-            boxShadow: shadow,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: _toggleTab(
-                    'Metro Stations', Icons.subway_rounded, _stationMode, () {
-                  setState(() => _stationMode = true);
-                }),
-              ),
-              Expanded(
-                child: _toggleTab(
-                    'Map Search', Icons.map_outlined, !_stationMode, () {
-                  setState(() => _stationMode = false);
-                }),
-              ),
-            ],
-          ),
-        ),
-        if (_stationMode) ...[
-          const SizedBox(height: 8),
-          Container(
-            constraints: const BoxConstraints(maxHeight: 330),
-            decoration: BoxDecoration(
-              color: AppColors.cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-              boxShadow: shadow,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // From / To selector
-                Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _endpointButton(
-                          icon: _startStation == null
-                              ? Icons.my_location_rounded
-                              : Icons.subway_rounded,
-                          label: _startStation?.nameAr ?? 'Current location',
-                          active: _pickingStart,
-                          onTap: () => setState(() {
-                            _pickingStart = true;
-                            _stationCardHidden = false;
-                          }),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Icon(Icons.arrow_forward_rounded,
-                            size: 16, color: AppColors.secondaryText),
-                      ),
-                      Expanded(
-                        child: _endpointButton(
-                          icon: Icons.location_on_rounded,
-                          label: _selectedName ?? 'Destination',
-                          active: !_pickingStart,
-                          onTap: () => setState(() {
-                            _pickingStart = false;
-                            _stationCardHidden = false;
-                          }),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!_stationCardHidden) ...[
-                  Divider(height: 1, color: AppColors.border),
-                  Flexible(
-                    child: ListView(
-                      padding: EdgeInsets.zero,
-                      shrinkWrap: true,
-                      children: [
-                        if (_pickingStart)
-                          ListTile(
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 2),
-                            leading: const Icon(Icons.my_location_rounded,
-                                color: AppColors.primary),
-                            title: Text(
-                              'My current location (GPS)',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                  color: AppColors.primary),
-                            ),
-                            onTap: () => setState(() {
-                              _startStation = null;
-                              _pickingStart = false;
-                              _searchController.clear();
-                            }),
-                          ),
-                        ..._stationTiles(_filteredStations),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
+    _fetchSuggestions(value);
   }
 
   void _selectSuggestion(Map<String, dynamic> suggestion) {
@@ -550,7 +356,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       setState(() {
         _selectedLocation = selectedLocation;
         _selectedName = _suggestionTitle(suggestion);
-        _selectedSubtitle = _suggestionSubtitle(suggestion);
+        _selectedSubtitle =
+            _suggestionSubtitle(suggestion, withDistance: false);
         _searchController.text = _selectedName!;
         _showSuggestions = false;
         _suggestionMessage = null;
@@ -570,6 +377,93 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
         _suggestionMessage = 'Could not load this place. Please try again.';
       });
     }
+  }
+
+  void _onMapTap(LatLng point) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _selectedLocation = point;
+      _selectedName = 'Pinned location';
+      _selectedSubtitle = _formatCoords(point);
+      _searchController.clear();
+      _suggestions = [];
+      _showSuggestions = false;
+      _suggestionMessage = null;
+      _isFetching = false;
+    });
+    unawaited(_lookupPinnedName(point));
+  }
+
+  /// Replaces "Pinned location" with the street or area name when one is
+  /// found. Keeps the generic name if the lookup fails or finds nothing.
+  Future<void> _lookupPinnedName(LatLng point) async {
+    String found = '';
+    try {
+      final properties = await GeocodingService.geoapifyReverseProperties(point);
+      if (properties != null) {
+        found = <String?>[
+          properties['name'] as String?,
+          properties['address_line1'] as String?,
+          properties['formatted'] as String?,
+        ].whereType<String>().map(_dropPlusCode).firstWhere(
+              (part) => part.isNotEmpty,
+              orElse: () => '',
+            );
+      }
+    } catch (error) {
+      debugPrint('Reverse lookup failed (${error.runtimeType}).');
+    }
+    if (found.isEmpty) {
+      // No Geoapify key or no result: try Photon (OpenStreetMap), which
+      // needs no key.
+      try {
+        final properties = await GeocodingService.photonReverseProperties(point);
+        if (properties != null) {
+          found = <String?>[
+            (properties['name'] as String?) ?? (properties['street'] as String?),
+            properties['district'] as String?,
+            properties['city'] as String?,
+          ]
+              .whereType<String>()
+              .map(_dropPlusCode)
+              .where((part) => part.isNotEmpty)
+              .toSet()
+              .take(2)
+              .join('، ');
+        }
+      } catch (error) {
+        debugPrint('Photon reverse lookup failed (${error.runtimeType}).');
+      }
+    }
+    if (found.isEmpty) {
+      try {
+        final placemarks = await _geocoder.placemarkFromCoordinates(
+          point.latitude,
+          point.longitude,
+        );
+        if (placemarks.isNotEmpty) {
+          final mark = placemarks.first;
+          found = [mark.name, mark.subLocality, mark.locality]
+              .whereType<String>()
+              .map(_dropPlusCode)
+              .where((part) => part.isNotEmpty)
+              .toSet()
+              .take(2)
+              .join('، ');
+        }
+      } catch (error) {
+        debugPrint('Device reverse lookup failed (${error.runtimeType}).');
+      }
+    }
+    if (!mounted || found.isEmpty) return;
+    // Ignore the answer if the person has tapped somewhere else meanwhile.
+    final current = _selectedLocation;
+    if (current == null ||
+        current.latitude != point.latitude ||
+        current.longitude != point.longitude) {
+      return;
+    }
+    setState(() => _selectedName = found);
   }
 
   void _confirmDestination() {
@@ -595,8 +489,6 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
           destinationSubtitle: _selectedSubtitle,
           destinationLocation: location,
           initialTransportMode: widget.initialTransportMode,
-          initialStartName: _startStation?.nameAr,
-          initialStartLocation: _startStation?.location,
         ),
       ),
     );
@@ -626,7 +518,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
               options: MapOptions(
                 initialCenter: _selectedLocation ?? _egyptCenter,
                 initialZoom: _selectedLocation != null ? 14.5 : 12.0,
-                onTap: (_, __) => FocusScope.of(context).unfocus(),
+                onTap: (_, point) => _onMapTap(point),
               ),
               children: [
                 TileLayer(
@@ -638,6 +530,24 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                     },
                   ),
                 ),
+                if (_myLocation != null)
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: _myLocation!,
+                        width: 24,
+                        height: 24,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E88E5),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 3),
+                            boxShadow: shadow,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 if (_selectedLocation != null)
                   MarkerLayer(
                     markers: [
@@ -682,12 +592,15 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                       ),
                     ],
                   ),
-                SimpleAttributionWidget(
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1,
+                  child: SimpleAttributionWidget(
                   source: const Text('OpenStreetMap contributors'),
                   onTap: () => launchUrl(
                     Uri.parse('https://www.openstreetmap.org/copyright'),
                     mode: LaunchMode.externalApplication,
                   ),
+                ),
                 ),
               ],
             ),
@@ -706,7 +619,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                   children: [
                     Row(
                       children: [
-                        GestureDetector(
+                        Semantics(button: true, label: 'Back', child: GestureDetector(
                           onTap: () => Navigator.maybePop(context),
                           child: Container(
                             width: 44,
@@ -720,7 +633,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                             child: Icon(Icons.arrow_back_ios_new_rounded,
                                 size: 18, color: AppColors.darkNavy),
                           ),
-                        ),
+                        )),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Container(
@@ -734,9 +647,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                               controller: _searchController,
                               onChanged: _onSearchChanged,
                               decoration: InputDecoration(
-                                hintText: _isMetro && _stationMode
-                                    ? 'Search metro stations'
-                                    : 'Search destination, e.g. Ramses Station',
+                                hintText:
+                                    'Search destination, e.g. Ramses Station',
                                 hintStyle: TextStyle(
                                     color: AppColors.secondaryText,
                                     fontSize: 14),
@@ -771,14 +683,14 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                         ),
                       ],
                     ),
-                    if (_isMetro) ...[
-                      const SizedBox(height: 8),
-                      _buildMetroArea(shadow),
-                    ],
-                    if (_showSuggestions && !(_isMetro && _stationMode)) ...[
+                    if (_showSuggestions) ...[
                       const SizedBox(height: 8),
                       Container(
-                        constraints: const BoxConstraints(maxHeight: 280),
+                        constraints: BoxConstraints(
+                          // Leave room for the keyboard on short screens.
+                          maxHeight: (MediaQuery.sizeOf(context).height * 0.35)
+                              .clamp(120.0, 280.0),
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.cardBg,
                           borderRadius: BorderRadius.circular(16),
@@ -837,6 +749,39 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
             ),
           ),
 
+          // 2b. My-location button
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            right: 16,
+            // The confirm card grows with the system font size.
+            bottom: hasSelection
+                ? 190 + MediaQuery.textScalerOf(context).scale(60)
+                : 32,
+            child: SafeArea(
+              child: Semantics(button: true, label: 'My location', child: GestureDetector(
+                onTap: () => _loadMyLocation(recenter: true),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: shadow,
+                  ),
+                  child: _locating
+                      ? const Padding(
+                          padding: EdgeInsets.all(14),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_rounded,
+                          color: AppColors.primary),
+                ),
+              )),
+            ),
+          ),
+
           // 3. Bottom confirm card slides up when a place is selected
           Positioned(
             left: 16,
@@ -891,6 +836,18 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                       color: AppColors.secondaryText,
                                     ),
                                   ),
+                                  if (_metersFromMe(_selectedLocation) != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(
+                                        '${_formatDistance(_metersFromMe(_selectedLocation)!)} from your location',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),

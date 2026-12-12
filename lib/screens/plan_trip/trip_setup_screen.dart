@@ -11,8 +11,26 @@ import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
 import '../../data/services/geocoding_service.dart';
 import '../../data/services/geofence_service.dart';
+import '../../data/services/routing_service.dart';
 import '../../data/services/user_prefs_service.dart';
 import 'select_destination_screen.dart';
+
+/// Strips a leading Open Location Code (Plus Code), e.g. "WPMP+6VJ",
+/// from a reverse-geocoded place name and returns the readable remainder.
+/// Returns an empty string when the text was only a Plus Code.
+String _dropPlusCode(String text) {
+  final trimmed = text.trim();
+  final match =
+      RegExp(r'^[A-Z0-9]{2,8}\+[A-Z0-9]{2,6}\s*[،,]?\s*').firstMatch(trimmed);
+  final withoutCode =
+      match == null ? trimmed : trimmed.substring(match.end).trim();
+  // A house number of 0 is a placeholder for "no number", not part of the
+  // name, so drop it ("0 عزبه السعادات" -> "عزبه السعادات").
+  return withoutCode
+      .split(RegExp(r'\s+'))
+      .where((word) => word != '0' && word != '٠')
+      .join(' ');
+}
 
 class TripSetupScreen extends StatefulWidget {
   const TripSetupScreen({
@@ -31,7 +49,7 @@ class TripSetupScreen extends StatefulWidget {
   final LatLng destinationLocation;
   // From Home's transport chips; null keeps the default (bus).
   final TransportMode? initialTransportMode;
-  // Origin pinned (metro station or a saved trip's start);
+  // Origin pinned (a saved trip's start);
   // null = device GPS (as before).
   final String? initialStartName;
   final LatLng? initialStartLocation;
@@ -64,6 +82,10 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
 
   List<TripModel> _userTripHistory = [];
 
+  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
+  Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+
   @override
   void initState() {
     super.initState();
@@ -71,7 +93,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     final prefs = Provider.of<UserPrefsService>(context, listen: false);
     _selectedRadiusMeters = prefs.defaultAlertRadiusMeters;
     _alertType = prefs.defaultAlertType;
-    // Home's transport chip (Metro/Microbus) wins over the bus default.
+    // Home's transport chip (Microbus/Bus) wins over the bus default.
     if (widget.initialTransportMode != null) {
       _selectedTransportMode = widget.initialTransportMode!;
     }
@@ -80,9 +102,19 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       _selectedRadiusMeters = widget.initialRadiusMeters!;
     }
     if (widget.initialStartLocation != null) {
-      // Origin pinned to a metro station instead of the device GPS.
+      // Origin pinned to a saved trip's start.
       _startLocation = widget.initialStartLocation;
-      _startName = widget.initialStartName ?? 'Metro Station';
+      if (widget.initialStartName == null) {
+        _startName = 'Saved start point';
+      } else {
+        // A saved trip can carry a stored Plus Code as its start name;
+        // show the readable part, and re-lookup when none remains.
+        final pinnedName = _dropPlusCode(widget.initialStartName!);
+        _startName = pinnedName.isNotEmpty ? pinnedName : 'Saved start point';
+        if (pinnedName.isEmpty) {
+          unawaited(_lookupStartName());
+        }
+      }
       _hasCurrentLocation = true;
       _hasCustomStart = true;
     } else {
@@ -99,8 +131,9 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       ),
     );
     if (!mounted || result == null) return;
+    final pickedName = _dropPlusCode(result['name'] as String? ?? '');
     setState(() {
-      _startName = result['name'] as String? ?? 'Selected place';
+      _startName = pickedName.isNotEmpty ? pickedName : 'Selected place';
       _startLocation = LatLng(
         (result['latitude'] as num).toDouble(),
         (result['longitude'] as num).toDouble(),
@@ -128,13 +161,21 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     final properties =
         await GeocodingService.geoapifyReverseProperties(location);
     if (properties != null) {
-      final name = (properties['name'] as String?) ??
-          (properties['address_line1'] as String?) ??
-          (properties['formatted'] as String?);
-      if (name != null && name.trim().isNotEmpty && mounted) {
-        setState(() => _startName = name.trim());
+      // In rural areas Geoapify can lead with a Plus Code; take the first
+      // candidate that still has readable text after stripping it.
+      final name = <String?>[
+        properties['name'] as String?,
+        properties['address_line1'] as String?,
+        properties['formatted'] as String?,
+      ].whereType<String>().map(_dropPlusCode).firstWhere(
+            (part) => part.isNotEmpty,
+            orElse: () => '',
+          );
+      if (name.isNotEmpty && mounted) {
+        setState(() => _startName = name);
         return;
       }
+      // Only a Plus Code came back: fall through to the device geocoder.
     }
 
     try {
@@ -150,7 +191,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           mark.locality,
         ]
             .whereType<String>()
-            .map((part) => part.trim())
+            .map(_dropPlusCode)
             .where((part) => part.isNotEmpty)
             .toSet()
             .take(2)
@@ -161,6 +202,14 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       }
     } catch (error) {
       debugPrint('Device reverse geocoding failed (${error.runtimeType}).');
+    }
+
+    // Last resort: never leave a bare Plus Code as the start name.
+    if (mounted &&
+        _startName.trim().isNotEmpty &&
+        _dropPlusCode(_startName).isEmpty) {
+      setState(() => _startName =
+          _hasCustomStart ? 'Saved start point' : 'Current Location');
     }
   }
 
@@ -175,32 +224,9 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           .collection('trips')
           .get();
 
-      final fetchedTrips = snapshot.docs.map((doc) {
-        final data = doc.data();
-        return TripModel(
-          id: data['id'] ?? doc.id,
-          title: data['title'] ?? '',
-          startLocationName: data['startLocationName'] ?? '',
-          destinationName: data['destinationName'] ?? '',
-          startLocation: LatLng(
-            (data['startLatitude'] ?? 31.2001).toDouble(),
-            (data['startLongitude'] ?? 29.9187).toDouble(),
-          ),
-          destinationLocation: LatLng(
-            (data['destLatitude'] ?? 31.2156).toDouble(),
-            (data['destLongitude'] ?? 29.9553).toDouble(),
-          ),
-          transportMode:
-              TripModel.transportModeFromValue(data['transportMode']),
-          alertRadiusMeters: (data['alertRadiusMeters'] ?? 300.0).toDouble(),
-          dateTime:
-              (data['dateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
-          durationMinutes: data['durationMinutes'] ?? 0,
-          distanceKm: (data['distanceKm'] ?? 0.0).toDouble(),
-          isCompleted: data['isCompleted'] ?? (data['status'] == 'completed'),
-          isStarterData: data['source'] == 'starter',
-        );
-      }).toList();
+      final fetchedTrips = snapshot.docs
+          .map((doc) => TripModel.fromFirestore(doc.id, doc.data()))
+          .toList();
 
       if (mounted) setState(() => _userTripHistory = fetchedTrips);
     } catch (error) {
@@ -228,7 +254,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       final id =
           '${_selectedTransportMode.name}_${start.latitude.toStringAsFixed(5)}_${start.longitude.toStringAsFixed(5)}_${widget.destinationLocation.latitude.toStringAsFixed(5)}_${widget.destinationLocation.longitude.toStringAsFixed(5)}'
               .replaceAll('.', '_');
-      await FirebaseFirestore.instance
+      unawaited(FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .collection('savedTrips')
@@ -245,7 +271,10 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         'transportModeLabel': _selectedTransportMode.label,
         'alertRadiusMeters': _selectedRadiusMeters,
         'savedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true))
+          .catchError((Object e) {
+        debugPrint('Firestore write failed (${e.runtimeType}).');
+      }));
       await UserPrefsService.logEvent(
         type: 'trip_saved',
         title: 'Trip saved',
@@ -300,10 +329,106 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       return;
     }
 
+    // The alarm follows the phone's real GPS, never the picked start point.
+    // A custom start (or a saved trip's start) has no GPS fix behind it, so
+    // get one now and stop if the phone cannot provide it.
+    LatLng? gpsLocation = _hasCustomStart ? null : _startLocation;
+    if (_hasCustomStart) {
+      final position = await LocationService.getCurrentPosition();
+      if (position != null) {
+        gpsLocation = LatLng(position.latitude, position.longitude);
+      }
+    }
+    if (gpsLocation == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+                'Could not get your location. Turn on Location, go near a window, then try again.'),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: () => unawaited(LocationService.openSettings()),
+            ),
+          ),
+        );
+        setState(() => _isSaving = false);
+      }
+      return;
+    }
+
+    // Warn when the phone is already inside the alert distance: the alarm
+    // would ring almost at once.
+    final metersToDestination = GeofenceService.distanceMeters(
+      gpsLocation.latitude,
+      gpsLocation.longitude,
+      widget.destinationLocation.latitude,
+      widget.destinationLocation.longitude,
+    );
+    if (metersToDestination <= _selectedRadiusMeters) {
+      if (!mounted) return;
+      final startAnyway = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Destination is very close'),
+          content: Text(
+            'You are about ${metersToDestination.round()} m from the destination, '
+            'inside the ${_radiusLabel(_selectedRadiusMeters)} alert distance. '
+            'The alarm will ring almost right away.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Start anyway'),
+            ),
+          ],
+        ),
+      );
+      if (startAnyway != true) {
+        if (mounted) setState(() => _isSaving = false);
+        return;
+      }
+    }
+
+    var notificationsAllowed = true;
     try {
-      await NotificationService.requestNotificationPermission();
+      notificationsAllowed =
+          await NotificationService.requestNotificationPermission() ?? true;
+      if (notificationsAllowed) {
+        await NotificationService.requestFullScreenIntentOnce();
+      }
     } catch (_) {
       // Foreground sound and vibration still work if notifications are denied.
+    }
+    if (!mounted) return;
+    if (!notificationsAllowed) {
+      final startAnyway = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Notifications are off'),
+          content: const Text(
+            'The alarm cannot show over the lock screen or other apps. '
+            'Allow notifications for WakeRide in your phone settings.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Start anyway'),
+            ),
+          ],
+        ),
+      );
+      if (startAnyway != true) {
+        if (mounted) setState(() => _isSaving = false);
+        return;
+      }
     }
 
     const Distance distanceCalculator = Distance();
@@ -314,6 +439,20 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           .toStringAsFixed(1),
     );
 
+    // Road distance for the ML model (it learned from road distances). If the
+    // routing service is slow or offline, the straight-line distance is used.
+    double? roadDistanceKm;
+    try {
+      final route = await RoutingService.getRoadRoute(
+        start: _startLocation!,
+        destination: widget.destinationLocation,
+        transportMode: _selectedTransportMode,
+      ).timeout(const Duration(seconds: 4), onTimeout: () => null);
+      roadDistanceKm = route?.distanceKm;
+    } catch (_) {
+      roadDistanceKm = null;
+    }
+
     final localOnlyTrips = tripRepo.trips
         .where((trip) => !_userTripHistory.any((saved) => saved.id == trip.id));
     final combinedHistory = [..._userTripHistory, ...localOnlyTrips];
@@ -323,6 +462,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       transportMode: _selectedTransportMode,
       startLocation: _startLocation,
       destinationLocation: widget.destinationLocation,
+      roadDistanceKm: roadDistanceKm,
     );
 
     final currentUser = FirebaseAuth.instance.currentUser;
@@ -339,6 +479,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       dateTime: DateTime.now(),
       durationMinutes: etaEstimate.minutes,
       distanceKm: distanceKm,
+      roadDistanceKm: roadDistanceKm,
       isCompleted: false,
       transportMode: _selectedTransportMode,
       alertSound: _alertSound,
@@ -347,7 +488,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
 
     try {
       if (currentUser != null) {
-        await FirebaseFirestore.instance
+        unawaited(FirebaseFirestore.instance
             .collection('users')
             .doc(currentUser.uid)
             .collection('trips')
@@ -366,11 +507,15 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           'dateTime': FieldValue.serverTimestamp(),
           'durationMinutes': etaEstimate.minutes,
           'distanceKm': distanceKm,
+          if (roadDistanceKm != null) 'roadDistanceKm': roadDistanceKm,
           'isCompleted': false,
           'status': 'in_progress',
           'alertSound': _alertSound,
           'alertVibration': _alertVibration,
-        });
+        })
+            .catchError((Object e) {
+          debugPrint('Firestore write failed (${e.runtimeType}).');
+        }));
         await UserPrefsService.logEvent(
           type: 'trip_started',
           title: 'Trip started',
@@ -390,8 +535,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         lng: widget.destinationLocation.longitude,
         name: widget.destinationName,
         radiusMeters: _selectedRadiusMeters,
-        startLat: _startLocation!.latitude,
-        startLng: _startLocation!.longitude,
+        startLat: gpsLocation.latitude,
+        startLng: gpsLocation.longitude,
       ));
 
       if (!mounted) return;
@@ -401,6 +546,21 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         (route) => route.settings.name == '/home',
       );
     } catch (_) {
+      // لو الرحلة اتسجلت في Firestore بس التتبع ما بدأش، نمسحها عشان ما تفضلش
+      // "in_progress" للأبد (وتبان في الإحصائيات بالغلط).
+      if (currentUser != null) {
+        try {
+          unawaited(FirebaseFirestore.instance
+              .collection('users')
+              .doc(currentUser.uid)
+              .collection('trips')
+              .doc(tripId)
+              .delete()
+              .catchError((Object e) {
+            debugPrint('Firestore delete failed (${e.runtimeType}).');
+          }));
+        } catch (_) {}
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -424,7 +584,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           color: isSelected ? AppColors.primary : AppColors.cardBg,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.border,
+            color: isSelected ? AppColors.primary : _strongBorder,
           ),
         ),
         child: Column(
@@ -466,7 +626,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
             color: isSelected ? AppColors.primary : AppColors.cardBg,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.border,
+              color: isSelected ? AppColors.primary : _strongBorder,
             ),
           ),
           child: Center(
@@ -496,16 +656,23 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
               width: 22,
               height: 22,
               decoration: BoxDecoration(
-                color: isSelected ? AppColors.primary : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
+                shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.border,
+                  color: isSelected ? AppColors.primary : _strongBorder,
                   width: 2,
                 ),
               ),
               child: isSelected
-                  ? const Icon(Icons.check_rounded,
-                      size: 14, color: Colors.white)
+                  ? Center(
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    )
                   : null,
             ),
             const SizedBox(width: 12),
@@ -554,14 +721,16 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     final canStart = !_isSaving;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+      backgroundColor:
+          AppColors.isDarkMode ? AppColors.background : Colors.white,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -576,7 +745,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                             decoration: BoxDecoration(
                               color: AppColors.cardBg,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
+                              border: Border.all(color: _strongBorder),
                             ),
                             child: Icon(Icons.arrow_back_ios_new_rounded,
                                 size: 18, color: AppColors.darkNavy),
@@ -587,7 +756,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                           child: Text(
                             'Trip Setup',
                             style: TextStyle(
-                              fontSize: 18,
+                              fontSize: 20,
                               fontWeight: FontWeight.bold,
                               color: AppColors.darkNavy,
                             ),
@@ -601,7 +770,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                             decoration: BoxDecoration(
                               color: AppColors.cardBg,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
+                              border: Border.all(color: _strongBorder),
                             ),
                             child: _isSavingRoute
                                 ? const Padding(
@@ -609,7 +778,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                                     child: CircularProgressIndicator(
                                         strokeWidth: 2),
                                   )
-                                : Icon(Icons.bookmark_border_rounded,
+                                : const Icon(Icons.bookmark_border_rounded,
                                     size: 20, color: AppColors.primary),
                           ),
                         ),
@@ -629,7 +798,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.cardBg,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: _strongBorder),
                       ),
                       child: Row(
                         children: [
@@ -688,7 +857,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.cardBg,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: _strongBorder),
                       ),
                       child: Row(
                         children: [
@@ -745,9 +914,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                         Expanded(child: _buildTransportChip(TransportMode.bus)),
                         const SizedBox(width: 10),
                         Expanded(
-                            child: _buildTransportChip(TransportMode.metro)),
-                        const SizedBox(width: 10),
-                        Expanded(
                             child: _buildTransportChip(TransportMode.microbus)),
                       ],
                     ),
@@ -778,6 +944,12 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                               _radiusLabel(_selectedRadiusMeters)),
                         ],
                       ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'When you travel fast, the alert starts a little earlier so you don’t miss your stop.',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.secondaryText),
                     ),
                     const SizedBox(height: 24),
 

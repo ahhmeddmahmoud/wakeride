@@ -42,11 +42,29 @@ void main() async {
       providers: [
         ChangeNotifierProvider.value(value: themeController),
         ChangeNotifierProvider.value(value: userPrefs),
-        ChangeNotifierProvider(create: (_) => TripRepository()),
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (_) => _createTripRepository(),
+        ),
       ],
       child: const WakeRideApp(),
     ),
   );
+}
+
+/// Opens the alarm screen from whatever screen the user is on.
+TripRepository _createTripRepository() {
+  final repo = TripRepository();
+  repo.addListener(() {
+    if (!repo.alertTriggered || NotificationService.alertScreenOpen) return;
+    final navigator = appNavigatorKey.currentState;
+    if (navigator == null) return;
+    // Set here too: the screen may not be built yet on the next update.
+    NotificationService.alertScreenOpen = true;
+    navigator.pushNamed('/wakeup_alert');
+  });
+  repo.restoreActiveTrip();
+  return repo;
 }
 
 class WakeRideApp extends StatelessWidget {
@@ -104,31 +122,44 @@ class _MainTabWrapperState extends State<MainTabWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: _screens),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        type: BottomNavigationBarType.fixed,
-        showUnselectedLabels: true,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.bookmark_rounded),
-            label: 'Saved',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.history_rounded),
-            label: 'History',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'Profile',
-          ),
-        ],
+    // The tabs are not routes, so the Android back button would leave the app
+    // from any of them. From Saved, History or Profile it goes to Home first.
+    return PopScope(
+      canPop: _currentIndex == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) setState(() => _currentIndex = 0);
+      },
+      child: Scaffold(
+        body: IndexedStack(index: _currentIndex, children: _screens),
+        bottomNavigationBar: BottomNavigationBar(
+          currentIndex: _currentIndex,
+          onTap: (index) => setState(() => _currentIndex = index),
+          type: BottomNavigationBarType.fixed,
+          showUnselectedLabels: true,
+          // أيقونة outline وهي مش مختارة، ومصمتة (filled) وهي مختارة
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.home_outlined),
+              activeIcon: Icon(Icons.home_rounded),
+              label: 'Home',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.bookmark_border_rounded),
+              activeIcon: Icon(Icons.bookmark_rounded),
+              label: 'Saved',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.history_rounded),
+              activeIcon: Icon(Icons.history_rounded),
+              label: 'History',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.person_outline_rounded),
+              activeIcon: Icon(Icons.person_rounded),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     );
   }

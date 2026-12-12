@@ -18,6 +18,12 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
 
+  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
+  Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+  Color get _hintColor =>
+      AppColors.isDarkMode ? AppColors.secondaryText : const Color(0xFF64748B);
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +34,37 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
   void dispose() {
     _nameController.dispose();
     super.dispose();
+  }
+
+  // Same field look as the Login / Sign Up screens.
+  InputDecoration _decoration({required String hint, required IconData icon}) {
+    OutlineInputBorder border(Color color, [double width = 1.2]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: color, width: width),
+        );
+
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: _hintColor, fontSize: 15),
+      prefixIcon: Icon(icon, color: AppColors.secondaryText),
+      filled: true,
+      fillColor: AppColors.cardBg,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      border: border(_strongBorder),
+      enabledBorder: border(_strongBorder),
+      focusedBorder: border(AppColors.primary, 1.8),
+    );
+  }
+
+  Widget _label(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontWeight: FontWeight.w600,
+        color: AppColors.darkNavy,
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -63,12 +100,13 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     final user = FirebaseAuth.instance.currentUser;
     final name = _nameController.text.trim();
     if (user == null) return;
-    if (name.isEmpty) {
+    if (name.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Name cannot be empty.')),
+        const SnackBar(content: Text('Please enter your name.')),
       );
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() => _isSaving = true);
     try {
       await FirebaseFirestore.instance
@@ -99,124 +137,123 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
     final user = FirebaseAuth.instance.currentUser;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+      backgroundColor:
+          AppColors.isDarkMode ? AppColors.background : Colors.white,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.maybePop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => Navigator.maybePop(context),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.cardBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _strongBorder),
+                        ),
+                        child: Icon(Icons.arrow_back_ios_new_rounded,
+                            size: 18, color: AppColors.darkNavy),
                       ),
-                      child: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 18, color: AppColors.darkNavy),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Text(
-                    'Personal Information',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.darkNavy,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Personal Information',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.darkNavy,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             Expanded(
               child: user == null
                   ? Center(
                       child: Text('Sign in to edit your info.',
-                          style:
-                              TextStyle(color: AppColors.secondaryText)))
+                          style: TextStyle(color: AppColors.secondaryText)))
                   : _isLoading
                       ? const Center(child: CircularProgressIndicator())
                       : SingleChildScrollView(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
                           padding: const EdgeInsets.all(20),
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const SizedBox(height: 12),
-                              const CircleAvatar(
-                                radius: 40,
-                                backgroundColor: AppColors.primary,
-                                child: Icon(Icons.person_rounded,
-                                    size: 44, color: Colors.white),
+                              const SizedBox(height: 8),
+                              const Center(
+                                child: CircleAvatar(
+                                  radius: 40,
+                                  backgroundColor: AppColors.primary,
+                                  child: Icon(Icons.person_rounded,
+                                      size: 44, color: Colors.white),
+                                ),
                               ),
                               const SizedBox(height: 28),
-                              Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: AppColors.cardBg,
-                                  borderRadius: BorderRadius.circular(18),
-                                  border:
-                                      Border.all(color: AppColors.border),
+                              _label('Full Name'),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: _nameController,
+                                textCapitalization: TextCapitalization.words,
+                                decoration: _decoration(
+                                  hint: 'Your name',
+                                  icon: Icons.person_outline_rounded,
                                 ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                              ),
+                              const SizedBox(height: 20),
+                              _label('Email'),
+                              const SizedBox(height: 8),
+                              // الإيميل للعرض بس (مش بيتعدّل من هنا)
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 18),
+                                decoration: BoxDecoration(
+                                  color: AppColors.secondary,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Row(
                                   children: [
-                                    Text('Full Name',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color:
-                                                AppColors.secondaryText)),
-                                    const SizedBox(height: 8),
-                                    TextField(
-                                      controller: _nameController,
-                                      textCapitalization:
-                                          TextCapitalization.words,
-                                      decoration: InputDecoration(
-                                        hintText: 'Your name',
-                                        filled: true,
-                                        fillColor: AppColors.secondary,
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                                horizontal: 14,
-                                                vertical: 12),
-                                        border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          borderSide: BorderSide.none,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 20),
-                                    Text('Email',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color:
-                                                AppColors.secondaryText)),
-                                    const SizedBox(height: 8),
-                                    Container(
-                                      width: double.infinity,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 14, vertical: 14),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.secondary,
-                                        borderRadius:
-                                            BorderRadius.circular(12),
-                                      ),
+                                    Icon(Icons.email_outlined,
+                                        color: AppColors.secondaryText),
+                                    const SizedBox(width: 12),
+                                    Expanded(
                                       child: Text(
                                         _email,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                            fontSize: 14,
-                                            color:
-                                                AppColors.secondaryText),
+                                            fontSize: 15,
+                                            color: AppColors.secondaryText),
                                       ),
                                     ),
+                                    Icon(Icons.lock_outline_rounded,
+                                        size: 18,
+                                        color: AppColors.secondaryText),
                                   ],
                                 ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Your email can’t be changed here.',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.secondaryText),
                               ),
                               const SizedBox(height: 28),
                               SizedBox(
@@ -227,10 +264,9 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                                       ? const SizedBox(
                                           height: 20,
                                           width: 20,
-                                          child:
-                                              CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                  color: Colors.white),
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white),
                                         )
                                       : const Text('Save Changes'),
                                 ),

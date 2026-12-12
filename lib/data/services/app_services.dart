@@ -7,9 +7,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/trip_model.dart';
 import 'alarm_service.dart';
 import 'user_prefs_service.dart';
+import 'alarm_rules.dart';
 import 'geofence_service.dart';
 
 class LocationService {
@@ -39,7 +41,9 @@ class LocationService {
       bool hasPermission = await checkPermissions();
       if (!hasPermission) return null;
       return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
     } catch (_) {
       return null;
@@ -58,6 +62,10 @@ class LocationService {
               notificationText:
                   'Monitoring your location and alerting near your stop.',
               notificationChannelName: 'Active trip tracking',
+              notificationIcon: AndroidResource(
+                name: 'ic_notification',
+                defType: 'drawable',
+              ),
               enableWakeLock: true,
               setOngoing: true,
             ),
@@ -82,15 +90,23 @@ class NotificationService {
 
   static bool _initialized = false;
 
+  /// بتبقى true طول ما شاشة التنبيه ظاهرة (بتظبطها الشاشة نفسها)، عشان
+  /// الضغط على الإشعار ما يفتحش شاشة تانية فوقها.
+  static bool alertScreenOpen = false;
+
+  /// The alert type of the running trip (set by TripRepository).
+  static bool tripSound = true;
+  static bool tripVibration = true;
+
   static Future<void> initialize() async {
     if (_initialized) return;
     const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('ic_notification');
     const settings = InitializationSettings(android: androidSettings);
     await plugin.initialize(
       settings,
       onDidReceiveNotificationResponse: (response) {
-        if (response.payload == 'wakeup') {
+        if (response.payload == 'wakeup' && !alertScreenOpen) {
           appNavigatorKey.currentState?.pushNamed('/wakeup_alert');
         }
       },
@@ -104,6 +120,18 @@ class NotificationService {
     return androidPlugin?.requestNotificationsPermission();
   }
 
+  /// Android 14+ may not let the alarm open over the lock screen until the
+  /// user allows it. This opens that settings page, the first time only.
+  static Future<void> requestFullScreenIntentOnce() async {
+    const askedKey = 'asked_full_screen_intent';
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(askedKey) ?? false) return;
+    final androidPlugin = plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await androidPlugin?.requestFullScreenIntentPermission();
+    await prefs.setBool(askedKey, true);
+  }
+
   /// Shows the destination alarm notification (full screen, ongoing).
   static Future<void> showAlarmNotification({
     required int id,
@@ -111,14 +139,26 @@ class NotificationService {
     required String body,
     String? payload,
   }) async {
-    const details = AndroidNotificationDetails(
-      alarmChannelId,
-      'WakeRide Alarm',
+    final switches = await UserPrefsService.alarmSwitches();
+    final sound = tripSound && switches.sound;
+    final vibration = tripVibration && switches.vibration;
+    // Android 8+ takes sound and vibration from the channel, not from the
+    // single notification, so each combination needs its own channel.
+    final suffix = sound && vibration
+        ? ''
+        : sound
+            ? '_sound'
+            : vibration
+                ? '_vibration'
+                : '_quiet';
+    final details = AndroidNotificationDetails(
+      '$alarmChannelId$suffix',
+      'WakeRide Alarm${suffix.replaceAll('_', ' ')}',
       channelDescription: 'تنبيه قبل ما توصل لمحطتك',
       importance: Importance.max,
       priority: Priority.high,
-      playSound: true,
-      enableVibration: true,
+      playSound: sound,
+      enableVibration: vibration,
       fullScreenIntent: true,
       category: AndroidNotificationCategory.alarm,
       ongoing: true,
@@ -128,7 +168,7 @@ class NotificationService {
       id,
       title,
       body,
-      const NotificationDetails(android: details),
+      NotificationDetails(android: details),
       payload: payload,
     );
   }
@@ -150,6 +190,10 @@ class EtaEstimate {
 }
 
 class EtaPredictionService {
+  /// The ML model stops growing at about 65 minutes for long distances, so it
+  /// is not asked beyond this.
+  static const double _longTripKm = 50;
+
   /// Learns from completed trips on-device: repeated routes use the recent
   /// median, then same-mode trips use linear regression, then a typical
   /// average trip speed for the mode.
@@ -173,6 +217,8 @@ class EtaPredictionService {
         .where((trip) =>
             trip.transportMode == transportMode &&
             trip.isCompleted &&
+            !trip.endedEarly &&
+            trip.startedFromGps &&
             !trip.isStarterData &&
             trip.distanceKm > 0 &&
             trip.durationMinutes > 0 &&
@@ -215,8 +261,7 @@ class EtaPredictionService {
         return EtaEstimate(
           minutes: median
               .round()
-              .clamp(minimumDuration,
-                  minimumDuration > 240 ? minimumDuration : 240)
+              .clamp(minimumDuration, 1440)
               .toInt(),
           trainingTripCount: recentDurations.length,
           usesPersonalHistory: true,
@@ -249,7 +294,7 @@ class EtaPredictionService {
         return EtaEstimate(
           minutes: (distanceKm / medianSpeed * 60)
               .round()
-              .clamp(minimum, minimum > 240 ? minimum : 240)
+              .clamp(minimum, 1440)
               .toInt(),
           trainingTripCount: modeHistory.length,
           usesPersonalHistory: true,
@@ -262,18 +307,17 @@ class EtaPredictionService {
     // (~20 km/h) and are already being deleted from Firestore by the
     // profile cleanup. A cold start uses a typical average trip speed
     // instead, then real completed trips take over above.
-    final speedKmH = switch (transportMode) {
-      TransportMode.metro => 32.0,
-      // Egyptian microbus average including stops: ~40 km/h on
-      // highway routes, which is where it is mostly used.
-      TransportMode.microbus => 40.0,
-      TransportMode.bus => 20.0,
-      TransportMode.tram => 18.0,
-      TransportMode.train => 50.0,
-      TransportMode.other => 25.0,
-    };
+    // Long trips run mostly on highways, so city speeds do not apply.
+    final speedKmH = distanceKm > _longTripKm
+        ? 60.0
+        : switch (transportMode) {
+            // Egyptian microbus average including stops: ~40 km/h on
+            // highway routes, which is where it is mostly used.
+            TransportMode.microbus => 40.0,
+            TransportMode.bus => 20.0,
+          };
     return EtaEstimate(
-      minutes: (distanceKm / speedKmH * 60).round().clamp(5, 180),
+      minutes: (distanceKm / speedKmH * 60).round().clamp(5, 1440),
       trainingTripCount: 0,
       usesPersonalHistory: false,
       usesStarterData: false,
@@ -282,7 +326,15 @@ class EtaPredictionService {
 
   /// ML model served locally by the FastAPI service in ml_api/. Falls back to
   /// the on-device estimate when the API is unreachable.
-  static const String _mlApiBaseUrl = 'http://192.168.1.5:8000';
+  /// Override with --dart-define=ML_API_URL=https://your-server (the default
+  /// only works on the home Wi-Fi while the API runs on the same PC).
+  static const String _mlApiBaseUrl = String.fromEnvironment(
+    'ML_API_URL',
+    defaultValue: 'http://192.168.1.5:8000',
+  );
+
+  /// Sent as X-API-Key when set. It must match WAKERIDE_API_KEY on the server.
+  static const String _mlApiKey = String.fromEnvironment('ML_API_KEY');
 
   static Future<EtaEstimate> estimateWithMl({
     required double distanceKm,
@@ -290,15 +342,43 @@ class EtaPredictionService {
     TransportMode transportMode = TransportMode.bus,
     LatLng? startLocation,
     LatLng? destinationLocation,
+    double? roadDistanceKm,
   }) async {
+    // The person's own trips beat the general model: when there are enough
+    // matching ones, use them and skip the API.
+    final personal = estimate(
+      distanceKm: distanceKm,
+      history: history,
+      transportMode: transportMode,
+      startLocation: startLocation,
+      destinationLocation: destinationLocation,
+    );
+    if (personal.usesPersonalHistory) return personal;
+    // The model was trained on road distances, so prefer the road distance
+    // when the routing service answered.
+    final mlDistanceKm = roadDistanceKm != null && roadDistanceKm > 0
+        ? roadDistanceKm
+        : distanceKm;
+    if (mlDistanceKm > _longTripKm) {
+      return estimate(
+        distanceKm: mlDistanceKm,
+        history: const [],
+        transportMode: transportMode,
+      );
+    }
     try {
       final now = DateTime.now();
       final uri = Uri.parse('$_mlApiBaseUrl/predict').replace(queryParameters: {
-        'distance_km': distanceKm.toString(),
+        'distance_km': mlDistanceKm.toString(),
         'hour': now.hour.toString(),
         'day_of_week': (now.weekday - 1).toString(),
+        'mode': transportMode.name,
       });
-      final response = await http.get(uri).timeout(const Duration(seconds: 3));
+      final response = await http
+          .get(uri, headers: {
+            if (_mlApiKey.isNotEmpty) 'X-API-Key': _mlApiKey,
+          })
+          .timeout(const Duration(seconds: 3));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final minutes = (data['duration_minutes'] as num).round();
@@ -314,13 +394,7 @@ class EtaPredictionService {
     } catch (_) {
       // API offline or slow: fall back to the on-device estimate.
     }
-    return estimate(
-      distanceKm: distanceKm,
-      history: history,
-      transportMode: transportMode,
-      startLocation: startLocation,
-      destinationLocation: destinationLocation,
-    );
+    return personal;
   }
 
   static int? _regressionEstimate({
@@ -353,7 +427,7 @@ class EtaPredictionService {
     );
     return (slope * distanceKm + intercept)
         .round()
-        .clamp(minimumDuration, minimumDuration > 240 ? minimumDuration : 240)
+        .clamp(minimumDuration, 1440)
         .toInt();
   }
 
@@ -370,12 +444,8 @@ class EtaPredictionService {
   /// included. Trips faster than this are tests or GPS glitches and must
   /// not teach the estimator.
   static double _maximumPlausibleSpeed(TransportMode mode) => switch (mode) {
-        TransportMode.metro => 90,
         TransportMode.microbus => 80,
         TransportMode.bus => 70,
-        TransportMode.tram => 50,
-        TransportMode.train => 160,
-        TransportMode.other => 80,
       };
 }
 
@@ -390,6 +460,12 @@ class TripRepository extends ChangeNotifier {
   double? _currentSpeedMps;
   TripModel? _lastCompletedTrip;
   DateTime? _tripStartedAt;
+  DateTime? _lastPositionAt;
+  Timer? _gpsWatchdog;
+  bool _gpsLost = false;
+  bool _gpsPollInFlight = false;
+  bool _startFixChecked = false;
+  bool _startedFromGps = false;
 
   List<TripModel> get trips => List.unmodifiable(_trips);
   TripModel? get activeTrip => _activeTrip;
@@ -400,6 +476,9 @@ class TripRepository extends ChangeNotifier {
 
   /// Latest GPS speed in meters/second while tracking (0 when unavailable).
   double? get currentSpeedMps => _currentSpeedMps;
+
+  /// True when no GPS position has arrived for a while (tunnel, weak signal).
+  bool get gpsLost => _gpsLost;
 
   /// Straight-line distance from the current position to the destination.
   double? get remainingDistanceMeters {
@@ -414,48 +493,194 @@ class TripRepository extends ChangeNotifier {
     );
   }
 
-  Future<bool> startTrip(TripModel trip) async {
+  /// A fix is usable for the alarm only if it is at least as accurate as
+  /// the alert radius. A weaker one counts as "no signal", so that the
+  /// time-based fallback can take over.
+  bool _isUsableFix(TripModel trip, Position pos) =>
+      AlarmRules.isUsableFix(
+        accuracyMeters: pos.accuracy,
+        radiusMeters: trip.alertRadiusMeters,
+        speedMps: pos.speed,
+      );
+
+  // Rings again after a snooze, wherever the phone is by then.
+  Timer? _snoozeTimer;
+
+  static const _activeTripKey = 'active_trip';
+
+  /// A stored trip older than this is stale and is not brought back.
+  static const _maxTripAge = Duration(hours: 12);
+
+  Future<void> _saveActiveTrip() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // Read the state after the await: the trip may have ended meanwhile.
+      final trip = _activeTrip;
+      final startedAt = _tripStartedAt;
+      if (trip == null || startedAt == null) return;
+      await prefs.setString(
+          _activeTripKey,
+          jsonEncode({
+            'uid': FirebaseAuth.instance.currentUser?.uid,
+            'startedAt': startedAt.toIso8601String(),
+            'startedFromGps': _startFixChecked ? _startedFromGps : null,
+            'trip': trip.toJson(),
+          }));
+    } catch (error) {
+      debugPrint('Could not save the active trip (${error.runtimeType}).');
+    }
+  }
+
+  Future<void> _clearActiveTrip() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_activeTripKey);
+    } catch (error) {
+      debugPrint('Could not clear the active trip (${error.runtimeType}).');
+    }
+  }
+
+  /// Resumes tracking a trip that was running when the app was closed.
+  /// Call once at app start.
+  Future<void> restoreActiveTrip() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_activeTripKey);
+      if (raw == null) return;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      // Wait for Firebase to restore the signed-in user.
+      final user = await FirebaseAuth.instance.authStateChanges().first;
+      final startedAt = DateTime.parse(data['startedAt'] as String);
+      if (user?.uid != data['uid'] ||
+          DateTime.now().difference(startedAt) > _maxTripAge) {
+        await _clearActiveTrip();
+        return;
+      }
+      if (_activeTrip != null) return;
+      final trip = TripModel.fromJson(data['trip'] as Map<String, dynamic>);
+      final resumed = await startTrip(trip,
+          startedAt: startedAt,
+          startedFromGps: data['startedFromGps'] as bool?);
+      // Not resumed (location off or denied): keep it for the next launch.
+      if (!resumed) return;
+      await GeofenceService.instance.start(
+        lat: trip.destinationLocation.latitude,
+        lng: trip.destinationLocation.longitude,
+        name: trip.destinationName,
+        radiusMeters: trip.alertRadiusMeters,
+      );
+    } catch (error) {
+      debugPrint('Could not restore the active trip (${error.runtimeType}).');
+    }
+  }
+
+  Future<bool> startTrip(TripModel trip,
+      {DateTime? startedAt, bool? startedFromGps}) async {
     final hasPermission = await LocationService.checkPermissions();
     if (!hasPermission) return false;
 
     await _positionSubscription?.cancel();
     _activeTrip = trip;
-    _tripStartedAt = DateTime.now();
-    _currentPosition = trip.startLocation;
+    NotificationService.tripSound = trip.alertSound;
+    NotificationService.tripVibration = trip.alertVibration;
+    _tripStartedAt = startedAt ?? DateTime.now();
+    // No position until the first real GPS fix: a picked start point is not
+    // where the phone is, so it must not feed "remaining distance".
+    _currentPosition = null;
+    // On resume, keep what the first fix said before the app closed.
+    _startFixChecked = startedFromGps != null;
+    _startedFromGps = startedFromGps ?? false;
     _alertTriggered = false;
     _hasAlertedForActiveTrip = false;
     _alertSnoozedUntil = null;
+    _snoozeTimer?.cancel();
+    _lastPositionAt = DateTime.now();
+    _gpsLost = false;
+    unawaited(_saveActiveTrip());
     notifyListeners();
 
-    _positionSubscription = LocationService.getPositionStream().listen((pos) {
-      if (_activeTrip == null) return;
-      _currentPosition = LatLng(pos.latitude, pos.longitude);
-      _currentSpeedMps = pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
-
-      final snoozed = _alertSnoozedUntil != null &&
-          DateTime.now().isBefore(_alertSnoozedUntil!);
-
-      // نوصّل الموقع لخدمة التنبيه (هي اللي بتطلع الإشعار). مش بنوصله وقت الـ snooze.
-      if (!snoozed) GeofenceService.instance.handlePosition(pos);
-
-      double distanceInMeters = Geolocator.distanceBetween(
-        pos.latitude,
-        pos.longitude,
-        _activeTrip!.destinationLocation.latitude,
-        _activeTrip!.destinationLocation.longitude,
-      );
-
-      // الإشعار بيطلع من GeofenceService بس. هنا بنشغل الصوت والاهتزاز مرة
-      // واحدة ونرفع العلم اللي بيفتح شاشة التنبيه.
-      if (distanceInMeters <= _activeTrip!.alertRadiusMeters &&
-          !_hasAlertedForActiveTrip &&
-          !snoozed) {
-        _alertTriggered = true;
-        _hasAlertedForActiveTrip = true;
-        unawaited(AlarmService.startAlarm(
-            sound: trip.alertSound, vibration: trip.alertVibration));
+    // رقيب الـ GPS: كل 15 ثانية يتأكد إن تحديثات الموقع لسه واصلة. لو عدت
+    // 60 ثانية من غير ولا تحديث نعتبر الإشارة مقطوعة (نفق، شبكة ضعيفة).
+    _gpsWatchdog?.cancel();
+    _gpsWatchdog = Timer.periodic(const Duration(seconds: 15), (_) async {
+      final trip = _activeTrip;
+      if (trip == null || _gpsPollInFlight) return;
+      // Ask for a fix only when the stream has been quiet, to save battery.
+      // The GPS-lost check below still runs on every tick.
+      final quietSince = _lastPositionAt;
+      if (quietSince == null ||
+          DateTime.now().difference(quietSince) >=
+              const Duration(seconds: 30)) {
+        _gpsPollInFlight = true;
+        try {
+          // الرقيب بيطلب الموقع بنفسه كل 15 ثانية، مش بيستنى تحديثات الـ stream
+          // بس. كده نفرّق بين "واقف مكاني" (الـ GPS شغال بس مفيش حركة 10 متر)
+          // و"الإشارة مقطوعة" فعلاً.
+          final pos = await LocationService.getCurrentPosition();
+          if (_activeTrip == null) return;
+          if (pos != null) {
+            if (_isUsableFix(trip, pos)) _lastPositionAt = DateTime.now();
+            _currentPosition = LatLng(pos.latitude, pos.longitude);
+            _noteStartFix(trip, pos);
+            _currentSpeedMps =
+                pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
+            // لو واقف جوه الـ radius (بعد الـ snooze مثلاً) الـ stream مش
+            // هيبعت تحديث، فالرقيب هو اللي يفحص ويرنّ.
+            _checkAlert(pos);
+          }
+        } finally {
+          _gpsPollInFlight = false;
+        }
+      }
+      final last = _lastPositionAt;
+      final lost = last == null ||
+          DateTime.now().difference(last) > const Duration(seconds: 60);
+      if (lost != _gpsLost) {
+        _gpsLost = lost;
         notifyListeners();
       }
+
+      // الخطة الاحتياطية: لما الإشارة مقطوعة، نحسب الوقت الباقي من تقدير
+      // الرحلة، ونحوّل مسافة التنبيه (بالمتر) لثواني بمتوسط سرعة الرحلة.
+      // لو الوقت الباقي قل عن كده، نشغّل نفس المنبه العادي.
+      if (lost && !_hasAlertedForActiveTrip) {
+        final snoozed = _alertSnoozedUntil != null &&
+            DateTime.now().isBefore(_alertSnoozedUntil!);
+        final startedAt = _tripStartedAt;
+        if (!snoozed && startedAt != null) {
+          if (AlarmRules.shouldRingByTime(
+            elapsedSec: DateTime.now().difference(startedAt).inSeconds,
+            durationMinutes: trip.durationMinutes,
+            distanceKm: trip.distanceKm,
+            radiusMeters: trip.alertRadiusMeters,
+          )) {
+            _alertTriggered = true;
+            _hasAlertedForActiveTrip = true;
+            unawaited(_startAlarm(trip));
+            _showRepoAlarmNotification(
+                trip, 'إشارة الـ GPS ضعيفة، وقرب ميعاد وصولك.');
+            notifyListeners();
+          }
+        }
+      }
+    });
+
+    _positionSubscription = LocationService.getPositionStream().listen((pos) {
+      final active = _activeTrip;
+      if (active == null) return;
+      _currentPosition = LatLng(pos.latitude, pos.longitude);
+      _noteStartFix(active, pos);
+      _currentSpeedMps = pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
+      if (_isUsableFix(active, pos)) {
+        _lastPositionAt = DateTime.now();
+        if (_gpsLost) {
+          _gpsLost = false;
+          notifyListeners();
+        }
+      }
+
+      // نفس الفحص بيتنادى من الرقيب كمان (شوف _checkAlert).
+      _checkAlert(pos);
       notifyListeners();
     }, onError: (Object error) {
       debugPrint('Location tracking stream failed (${error.runtimeType}).');
@@ -463,27 +688,157 @@ class TripRepository extends ChangeNotifier {
     return true;
   }
 
+  /// On the first real GPS fix of a trip, remember whether the phone was
+  /// actually at the trip's start point (within 500 m). Trips that were not
+  /// are kept, but never used to learn trip times.
+  void _noteStartFix(TripModel trip, Position pos) {
+    if (_startFixChecked) return;
+    _startFixChecked = true;
+    _startedFromGps = Geolocator.distanceBetween(
+          pos.latitude,
+          pos.longitude,
+          trip.startLocation.latitude,
+          trip.startLocation.longitude,
+        ) <=
+        500;
+    unawaited(_saveActiveTrip());
+  }
+
+  /// بيفحص موقع جديد: يوصّله لخدمة التنبيه، ولو دخل الـ radius يشغّل المنبّه
+  /// مرة واحدة. بيتنادى من الـ stream ومن الرقيب. الرقيب مهم لأن الـ stream
+  /// مابيبعتش تحديث إلا لو اتحركت 10 متر، فلو وقفت جوه الـ radius بعد الـ
+  /// snooze مكانش هيرن تاني.
+  void _checkAlert(Position pos) {
+    final trip = _activeTrip;
+    if (trip == null) return;
+
+    final snoozed = _alertSnoozedUntil != null &&
+        DateTime.now().isBefore(_alertSnoozedUntil!);
+    if (snoozed) return;
+
+    // نصف القطر الفعلي بيكبر مع السرعة (شوف GeofenceService.effectiveRadius)
+    // عشان المواصلات السريعة ما تعدّيش من الدايرة بين قراءتين.
+    final radius = GeofenceService.effectiveRadius(
+        trip.alertRadiusMeters, pos.speed);
+
+    // قراءة دقتها أسوأ من نصف القطر ملهاش معنى (مباني، أنفاق...)،
+    // نستنى قراءة أدق بدل ما نرن بالغلط. نفس الفلتر في GeofenceService.
+    if (pos.accuracy > radius) return;
+
+    // الإشعار بيطلع من GeofenceService.
+    GeofenceService.instance.handlePosition(pos);
+
+    // هنا بنشغّل الصوت والاهتزاز مرة واحدة ونرفع العلم اللي بيفتح شاشة التنبيه.
+    final distanceInMeters = Geolocator.distanceBetween(
+      pos.latitude,
+      pos.longitude,
+      trip.destinationLocation.latitude,
+      trip.destinationLocation.longitude,
+    );
+    if (distanceInMeters <= radius && !_hasAlertedForActiveTrip) {
+      _alertTriggered = true;
+      _hasAlertedForActiveTrip = true;
+      unawaited(_startAlarm(trip));
+      notifyListeners();
+    }
+  }
+
+  /// Removes a trip from the in-memory list (used when a trip is deleted from
+  /// the history), so it stops feeding the ETA estimate in this session.
+  void removeTrip(String id) {
+    _trips.removeWhere((trip) => trip.id == id);
+    notifyListeners();
+  }
+
   void dismissAlert() {
     _alertTriggered = false;
+    // The user is awake: drop any pending snooze.
+    _snoozeTimer?.cancel();
+    _alertSnoozedUntil = null;
+    // نشيل إشعار التنبيه (ongoing) عشان ما يفضلش عالق بعد ما المستخدم صحي.
+    unawaited(NotificationService.cancel(1));
     notifyListeners();
   }
 
-  /// Silences the alert for 2 minutes, then lets the geofence fire again.
+  /// Silences the alert for 2 minutes, then rings again.
+  ///
+  /// _hasAlertedForActiveTrip is left as it is: after a real alert it stays
+  /// true, and after "Test Alert" the real alarm can still fire later.
   void snoozeAlert() {
+    const snooze = Duration(minutes: 2);
     _alertTriggered = false;
-    _hasAlertedForActiveTrip = false;
-    _alertSnoozedUntil = DateTime.now().add(const Duration(minutes: 2));
-    // نجهّز خدمة التنبيه عشان تطلع الإشعار تاني بعد الـ snooze.
-    GeofenceService.instance.rearm();
+    _alertSnoozedUntil = DateTime.now().add(snooze);
+    _snoozeTimer?.cancel();
+    _snoozeTimer = Timer(snooze, _ringAfterSnooze);
+    unawaited(NotificationService.cancel(1));
     notifyListeners();
   }
 
-  Future<void> endTrip() async {
+  void _ringAfterSnooze() {
     final trip = _activeTrip;
+    if (trip == null) return;
+    _alertSnoozedUntil = null;
+    _alertTriggered = true;
+    unawaited(_startAlarm(trip));
+    _showRepoAlarmNotification(trip, 'وقت الـ Snooze خلص، راجع مكانك.');
+    notifyListeners();
+  }
+
+  /// Starts the alarm with the trip's alert type AND the master switches in
+  /// Notification Settings.
+  Future<void> _startAlarm(TripModel trip) async {
+    final switches = await UserPrefsService.alarmSwitches();
+    // The trip may have been ended or the alert dismissed meanwhile.
+    if (_activeTrip?.id != trip.id || !_alertTriggered) return;
+    await AlarmService.startAlarm(
+      sound: trip.alertSound && switches.sound,
+      vibration: trip.alertVibration && switches.vibration,
+    );
+  }
+
+  void _showRepoAlarmNotification(TripModel trip, String body) {
+    unawaited(NotificationService.showAlarmNotification(
+      id: 1,
+      title: 'اصحى! ${trip.destinationName}',
+      body: body,
+      payload: 'wakeup',
+    ).catchError((Object e) {
+      debugPrint('Alarm notification failed (${e.runtimeType}).');
+    }));
+  }
+
+  /// [arrived] is false when the person ended the trip before reaching the
+  /// alert zone: the trip stays in the history as "ended early" but is not
+  /// used to learn trip times.
+  Future<void> endTrip({bool arrived = true}) async {
+    // Read everything about the trip, then clear the state before the first
+    // await, so a second call cannot finish the same trip twice.
+    final trip = _activeTrip;
+    final startedAt = _tripStartedAt;
+    final startedFromGps = _startedFromGps;
+    _activeTrip = null;
+    _tripStartedAt = null;
+    _currentPosition = null;
+    _currentSpeedMps = null;
+    _alertTriggered = false;
+    _alertSnoozedUntil = null;
+    _snoozeTimer?.cancel();
+    _snoozeTimer = null;
+    unawaited(_clearActiveTrip());
+    _gpsWatchdog?.cancel();
+    _gpsWatchdog = null;
+    _gpsLost = false;
+    _lastPositionAt = null;
+
+    // Stop tracking and sound first. Nothing here may wait for the network.
+    await GeofenceService.instance.stop();
+    await AlarmService.stopAlarm();
+    await _positionSubscription?.cancel();
+
     if (trip != null) {
-      final elapsed = _tripStartedAt == null
+      final elapsed = startedAt == null
           ? trip.durationMinutes
-          : DateTime.now().difference(_tripStartedAt!).inMinutes;
+          : DateTime.now().difference(startedAt).inMinutes;
       final completedTrip = TripModel(
         id: trip.id,
         title: trip.title,
@@ -498,7 +853,10 @@ class TripRepository extends ChangeNotifier {
         // not by inflating the stored trip.
         durationMinutes: (elapsed > 0 ? elapsed : 1).clamp(1, 1440).toInt(),
         distanceKm: trip.distanceKm,
-        isCompleted: true,
+        isCompleted: arrived,
+        endedEarly: !arrived,
+        startedFromGps: startedFromGps,
+        roadDistanceKm: trip.roadDistanceKm,
         transportMode: trip.transportMode,
         alertSound: trip.alertSound,
         alertVibration: trip.alertVibration,
@@ -507,62 +865,56 @@ class TripRepository extends ChangeNotifier {
       _lastCompletedTrip = completedTrip;
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
-        try {
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(user.uid)
-              .collection('trips')
-              .doc(trip.id)
-              .set({
-            // merge: true so the completed trip is saved even if the
-            // start-of-trip write failed.
-            'id': trip.id,
-            'title': trip.title,
-            'startLocationName': trip.startLocationName,
-            'destinationName': trip.destinationName,
-            'transportMode': trip.transportMode.name,
-            'startLatitude': trip.startLocation.latitude,
-            'startLongitude': trip.startLocation.longitude,
-            'destLatitude': trip.destinationLocation.latitude,
-            'destLongitude': trip.destinationLocation.longitude,
-            'alertRadiusMeters': trip.alertRadiusMeters,
-            'dateTime': Timestamp.fromDate(trip.dateTime),
-            'distanceKm': trip.distanceKm,
-            'alertSound': trip.alertSound,
-            'alertVibration': trip.alertVibration,
-            // predictedMinutes = the ETA shown at trip start (ML or fallback).
-            // durationMinutes = the measured trip time.
-            'predictedMinutes': trip.durationMinutes,
-            'isCompleted': true,
-            'status': 'completed',
-            'durationMinutes': completedTrip.durationMinutes,
-            'endedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        } catch (error) {
+        // Not awaited: offline, this Future completes only after the server
+        // answers. Firestore queues the write and sends it later.
+        unawaited(FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('trips')
+            .doc(trip.id)
+            .set({
+          // merge: true so the completed trip is saved even if the
+          // start-of-trip write failed.
+          'id': trip.id,
+          'title': trip.title,
+          'startLocationName': trip.startLocationName,
+          'destinationName': trip.destinationName,
+          'transportMode': trip.transportMode.name,
+          'startLatitude': trip.startLocation.latitude,
+          'startLongitude': trip.startLocation.longitude,
+          'destLatitude': trip.destinationLocation.latitude,
+          'destLongitude': trip.destinationLocation.longitude,
+          'alertRadiusMeters': trip.alertRadiusMeters,
+          'dateTime': Timestamp.fromDate(trip.dateTime),
+          'distanceKm': trip.distanceKm,
+          'alertSound': trip.alertSound,
+          'alertVibration': trip.alertVibration,
+          // predictedMinutes = the ETA shown at trip start (ML or fallback).
+          // durationMinutes = the measured trip time.
+          'predictedMinutes': trip.durationMinutes,
+          'isCompleted': arrived,
+          'status': arrived ? 'completed' : 'ended_early',
+          'startedFromGps': startedFromGps,
+          'durationMinutes': completedTrip.durationMinutes,
+          'endedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true)).catchError((Object error) {
           debugPrint('Trip completion write failed (${error.runtimeType}).');
-        }
+        }));
       }
-      _activeTrip = null;
-      _tripStartedAt = null;
-      _currentPosition = null;
-      _currentSpeedMps = null;
       unawaited(UserPrefsService.logEvent(
         type: 'trip_completed',
-        title: 'Trip completed',
+        title: arrived ? 'Trip completed' : 'Trip ended early',
         body: '${trip.startLocationName} → ${trip.destinationName}',
       ));
     }
-    _alertTriggered = false;
-    _alertSnoozedUntil = null;
-    await GeofenceService.instance.stop();
-    await AlarmService.stopAlarm();
-    await _positionSubscription?.cancel();
     notifyListeners();
   }
 
   @override
   void dispose() {
     _activeTrip = null;
+    _snoozeTimer?.cancel();
+    _gpsWatchdog?.cancel();
     final subscription = _positionSubscription;
     if (subscription != null) unawaited(subscription.cancel());
     unawaited(GeofenceService.instance.stop());

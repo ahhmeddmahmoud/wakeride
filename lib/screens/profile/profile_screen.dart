@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
@@ -19,87 +20,122 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  // One-time cleanup: delete the synthetic starter ETA samples from
-  // Firestore (Ahmed's request). Idempotent - after they are gone the
-  // query finds nothing and this becomes a no-op.
-  static bool _starterCleanupStarted = false;
+  // The stats listen to Firestore live. The tabs of Home are kept alive
+  // together (IndexedStack), so a one-time fetch would show old numbers after
+  // finishing a trip until the app was restarted.
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _tripsStream;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _savedStream;
+  // بنحتفظ بالـ future هنا بدل ما نعمله جوه build، وإلا كل rebuild (زي تبديل
+  // الدارك مود) كان بيعمل fetch جديد ويظهر spinner.
+  late Future<DocumentSnapshot<Map<String, dynamic>>> _userFuture;
 
-  late Future<_ProfileStats> _statsFuture;
+  // حدود أوضح من الـ border الافتراضي في الوضع الفاتح (زي باقي الشاشات)
+  Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
 
   @override
   void initState() {
     super.initState();
-    _cleanupStarterTrips();
-    _statsFuture = _loadStats();
-  }
-
-  void _cleanupStarterTrips() {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null || _starterCleanupStarted) return;
-    _starterCleanupStarted = true;
-    () async {
-      try {
-        final collection = FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .collection('trips');
-        final snapshot =
-            await collection.where('source', isEqualTo: 'starter').get();
-        if (snapshot.docs.isEmpty) return;
-        final batch = FirebaseFirestore.instance.batch();
-        for (final doc in snapshot.docs) {
-          batch.delete(doc.reference);
-        }
-        await batch.commit();
-        debugPrint('Removed ${snapshot.docs.length} starter ETA samples.');
-      } catch (error) {
-        debugPrint('Starter cleanup failed (${error.runtimeType}).');
-      }
-    }();
-  }
-
-  Future<_ProfileStats> _loadStats() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return const _ProfileStats(0, 0, 0);
-    try {
-      final results = await Future.wait([
-        FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .collection('trips')
-            .where('isCompleted', isEqualTo: true)
-            .get(),
-        FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .collection('savedTrips')
-            .get(),
-      ]);
-      final trips = results[0].docs
-          .where((doc) => doc.data()['source'] != 'starter')
-          .toList();
-      final totalMinutes = trips.fold<num>(
-          0, (sum, doc) => sum + ((doc.data()['durationMinutes'] ?? 0) as num));
-      return _ProfileStats(
-          trips.length, results[1].docs.length, totalMinutes / 60.0);
-    } catch (_) {
-      return const _ProfileStats(0, 0, 0);
+    if (user != null) {
+      final userDoc =
+          FirebaseFirestore.instance.collection('users').doc(user.uid);
+      _tripsStream = userDoc.collection('trips').snapshots();
+      _savedStream = userDoc.collection('savedTrips').snapshots();
     }
+    _userFuture = _loadUser();
+    // Picks up an email verified since the last sign-in.
+    user?.reload().then((_) {
+      if (mounted) setState(() {});
+    }).catchError((Object _) {});
+  }
+
+  Future<DocumentSnapshot<Map<String, dynamic>>> _loadUser() {
+    final user = FirebaseAuth.instance.currentUser;
+    return FirebaseFirestore.instance.collection('users').doc(user?.uid).get();
+  }
+
+  /// Trips counts finished trips only. A trip ended early has its own
+  /// counter, and starter samples and unfinished trips are never counted.
+  _ProfileStats _statsFrom(
+      QuerySnapshot<Map<String, dynamic>> trips, int savedCount) {
+    var completed = 0;
+    var endedEarly = 0;
+    num totalMinutes = 0;
+    for (final doc in trips.docs) {
+      final data = doc.data();
+      if (data['source'] == 'starter') continue;
+      if (data['status'] == 'ended_early') {
+        endedEarly++;
+        continue;
+      }
+      if (data['isCompleted'] != true) continue;
+      completed++;
+      totalMinutes += (data['durationMinutes'] ?? 0) as num;
+    }
+    return _ProfileStats(completed, savedCount, totalMinutes / 60.0, endedEarly);
   }
 
   Future<void> _openSubpage(Widget page) async {
-    await Navigator.push(
-        context, MaterialPageRoute(builder: (_) => page));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
     // Refresh stats and name when coming back (e.g. after editing the name).
-    if (mounted) setState(() => _statsFuture = _loadStats());
+    if (mounted) {
+      setState(() {
+        _userFuture = _loadUser();
+      });
+    }
+  }
+
+  Future<void> _confirmLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.cardBg,
+        title: Text(
+          'Log out?',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: AppColors.darkNavy,
+          ),
+        ),
+        content: Text(
+          'Any active trip will be ended.',
+          style: TextStyle(color: AppColors.secondaryText),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Log Out',
+              style: TextStyle(color: AppColors.alertRed),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _handleLogout(context);
+    }
   }
 
   Future<void> _handleLogout(BuildContext context) async {
     // نقفل أي رحلة شغالة قبل تسجيل الخروج عشان التتبع والإشعارات تقف.
     try {
-      await Provider.of<TripRepository>(context, listen: false).endTrip();
+      // Logging out is not arriving: keep it as "ended early" so it is
+      // not counted as a finished trip or used to learn trip times.
+      await Provider.of<TripRepository>(context, listen: false)
+          .endTrip(arrived: false);
     } catch (_) {}
     await GeofenceService.instance.stop();
+    // نخرج من حساب جوجل كمان، وإلا "Continue with Google" هيدخل بنفس الحساب
+    // من غير ما يسيب المستخدم يختار حساب تاني.
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
     await FirebaseAuth.instance.signOut();
     if (context.mounted) {
       Navigator.pushReplacementNamed(context, '/login');
@@ -130,8 +166,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     : AppColors.secondary,
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(icon,
-                  size: 17, color: iconColor ?? AppColors.primary),
+              child:
+                  Icon(icon, size: 17, color: iconColor ?? AppColors.primary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -151,18 +187,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _statCell(IconData icon, String label, String value) {
+  Widget _statCell(IconData icon, String label, String value, {Color? color}) {
     return Expanded(
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 15, color: AppColors.primary),
+              Icon(icon, size: 15, color: color ?? AppColors.primary),
               const SizedBox(width: 4),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 12, color: AppColors.secondaryText)),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      maxLines: 1,
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.secondaryText)),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -181,44 +223,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    context.watch<ThemeController>(); // rebuild on dark mode toggle
-    final user = FirebaseAuth.instance.currentUser;
+    // watch مرة واحدة: بيعمل rebuild لما الدارك مود يتبدّل
     final themeController = context.watch<ThemeController>();
+    final user = FirebaseAuth.instance.currentUser;
+    final emailVerified = user?.emailVerified ?? false;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+      backgroundColor:
+          AppColors.isDarkMode ? AppColors.background : Colors.white,
       body: SafeArea(
-        child: FutureBuilder<DocumentSnapshot>(
-          future: FirebaseFirestore.instance
-              .collection('users')
-              .doc(user?.uid)
-              .get(),
+        child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          future: _userFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());
             }
 
-            final userData = snapshot.data?.data() as Map<String, dynamic>?;
+            final userData = snapshot.data?.data();
             final String name =
                 userData?['fullName'] ?? user?.displayName ?? 'User';
             final String email = userData?['email'] ?? user?.email ?? '';
 
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: Column(
-                children: [
-                  // Centered title (mockup)
-                  Center(
-                    child: Text(
-                      'Profile',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkNavy,
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header: same spacing (20) and height (40) as History, Saved
+                // and Home, so the title does not jump between tabs.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                  child: SizedBox(
+                    height: 40,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Profile',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.darkNavy,
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                    child: Column(
+                children: [
                   CircleAvatar(
                     radius: 44,
                     backgroundColor: AppColors.secondary,
@@ -241,17 +294,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: 13, color: AppColors.secondaryText),
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.secondaryText),
                   ),
                   const SizedBox(height: 20),
 
                   // Stats card (real numbers)
-                  FutureBuilder<_ProfileStats>(
-                    future: _statsFuture,
-                    builder: (context, statsSnapshot) {
-                      final stats =
-                          statsSnapshot.data ?? const _ProfileStats(0, 0, 0);
+                  StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: _tripsStream,
+                    builder: (context, tripsSnapshot) =>
+                        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: _savedStream,
+                    builder: (context, savedSnapshot) {
+                      final tripsData = tripsSnapshot.data;
+                      final stats = tripsData == null
+                          ? const _ProfileStats(0, 0, 0)
+                          : _statsFrom(
+                              tripsData, savedSnapshot.data?.docs.length ?? 0);
                       final hours = stats.hours.toStringAsFixed(1);
                       return Container(
                         padding: const EdgeInsets.symmetric(
@@ -262,8 +321,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                         child: Row(
                           children: [
-                            _statCell(Icons.directions_bus_rounded,
-                                'Trips', '${stats.trips}'),
+                            _statCell(Icons.directions_bus_rounded, 'Trips',
+                                '${stats.trips}'),
                             Container(
                                 width: 1,
                                 height: 40,
@@ -274,12 +333,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 width: 1,
                                 height: 40,
                                 color: AppColors.border),
-                            _statCell(
-                                Icons.schedule_rounded, 'Hours', hours),
+                            _statCell(Icons.schedule_rounded, 'Hours', hours),
+                            Container(
+                                width: 1,
+                                height: 40,
+                                color: AppColors.border),
+                            _statCell(Icons.flag_rounded, 'Ended early',
+                                '${stats.endedEarly}',
+                                color: AppColors.pinOrange),
                           ],
                         ),
                       );
                     },
+                    ),
                   ),
                   const SizedBox(height: 24),
 
@@ -299,7 +365,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.cardBg,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: _strongBorder),
                     ),
                     child: Column(
                       children: [
@@ -308,8 +374,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: 'Personal Information',
                           trailing: Icon(Icons.chevron_right_rounded,
                               color: AppColors.secondaryText),
-                          onTap: () =>
-                              _openSubpage(const PersonalInfoScreen()),
+                          onTap: () => _openSubpage(const PersonalInfoScreen()),
                         ),
                         Divider(height: 1, color: AppColors.border),
                         _menuRow(
@@ -326,8 +391,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: 'Notification Settings',
                           trailing: Icon(Icons.chevron_right_rounded,
                               color: AppColors.secondaryText),
-                          onTap: () => _openSubpage(
-                              const NotificationSettingsScreen()),
+                          onTap: () =>
+                              _openSubpage(const NotificationSettingsScreen()),
                         ),
                         Divider(height: 1, color: AppColors.border),
                         _menuRow(
@@ -346,17 +411,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: 'Help & Support',
                           trailing: Icon(Icons.chevron_right_rounded,
                               color: AppColors.secondaryText),
-                          onTap: () =>
-                              _openSubpage(const HelpSupportScreen()),
+                          onTap: () => _openSubpage(const HelpSupportScreen()),
                         ),
                         Divider(height: 1, color: AppColors.border),
+                        // كان مكتوب "Verified" دايماً؛ دلوقتي بيعكس حالة
+                        // الإيميل الفعلية من Firebase.
                         _menuRow(
                           icon: Icons.verified_user_rounded,
                           title: 'Account Status',
-                          trailing: const Text(
-                            'Verified',
+                          trailing: Text(
+                            emailVerified ? 'Verified' : 'Not verified',
                             style: TextStyle(
-                              color: AppColors.pinGreen,
+                              color: emailVerified
+                                  ? AppColors.pinGreen
+                                  : AppColors.pinOrange,
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                             ),
@@ -371,18 +439,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.cardBg,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: _strongBorder),
                     ),
                     child: _menuRow(
                       icon: Icons.logout_rounded,
                       title: 'Log Out',
                       titleColor: AppColors.alertRed,
                       iconColor: AppColors.alertRed,
-                      onTap: () => _handleLogout(context),
+                      onTap: _confirmLogout,
                     ),
                   ),
                 ],
-              ),
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -392,8 +463,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _ProfileStats {
-  const _ProfileStats(this.trips, this.saved, this.hours);
+  const _ProfileStats(this.trips, this.saved, this.hours,
+      [this.endedEarly = 0]);
   final int trips;
   final int saved;
   final double hours;
+  final int endedEarly;
 }

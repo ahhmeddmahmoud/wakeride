@@ -16,6 +16,11 @@ class GeofenceService {
   bool _alerted = false;
   bool _tracking = false;
 
+  /// true while the latest GPS readings are being ignored because their
+  /// accuracy is worse than the alert radius. The trip screen can listen to
+  /// it and show "GPS signal weak".
+  final ValueNotifier<bool> weakSignal = ValueNotifier<bool>(false);
+
   double _destLat = 0;
   double _destLng = 0;
   double _radius = 500;
@@ -56,6 +61,7 @@ class GeofenceService {
     _destName = name;
     _radius = radiusMeters;
     _alerted = false;
+    weakSignal.value = false;
 
     _tracking = true;
 
@@ -85,12 +91,34 @@ class GeofenceService {
     return true;
   }
 
+  /// الـ GPS بيقرا الموقع كل ~10 ثواني، فلو المواصلة سريعة ممكن تعدّي من جنب
+  /// دايرة صغيرة من غير ما أي قراءة تقع جواها. عشان كده نصف القطر الفعلي
+  /// بيكبر مع السرعة (سرعة × 20 ثانية، بحد أقصى 1000 متر). عند الوقوف أو
+  /// السرعة البطيئة بيفضل نصف القطر اللي المستخدم اختاره زي ما هو.
+  static double effectiveRadius(double baseRadius, double speedMps) {
+    final speed = speedMps.isFinite && speedMps > 0 ? speedMps : 0.0;
+    final lookahead = math.min(speed * 20.0, 1000.0);
+    return math.max(baseRadius, lookahead);
+  }
+
   /// بيناديها TripRepository مع كل تحديث موقع (من الـ foreground service).
   /// كده التنبيه شغال حتى والشاشة مقفولة، من غير ستريم تاني.
   void handlePosition(Position pos) {
     if (!_tracking || _alerted) return;
+
+    // قراءة GPS دقتها أسوأ من نصف قطر التنبيه ملهاش معنى (مباني، أنفاق...)،
+    // فبنتجاهلها ونستنى قراءة أدق بدل ما نطلع تنبيه غلط.
+    final radius = effectiveRadius(_radius, pos.speed);
+    if (pos.accuracy > radius) {
+      debugPrint('Geofence: ignoring a low-accuracy reading '
+          '(${pos.accuracy.round()} m > ${radius.round()} m).');
+      weakSignal.value = true;
+      return;
+    }
+    weakSignal.value = false;
+
     final d = distanceMeters(pos.latitude, pos.longitude, _destLat, _destLng);
-    if (d <= _radius) {
+    if (d <= radius) {
       _alerted = true;
       _showWakeAlert(d);
     }
@@ -104,6 +132,7 @@ class GeofenceService {
   Future<void> stop() async {
     _tracking = false;
     _alerted = false;
+    weakSignal.value = false;
     // Remove the ongoing alert notification (id 1) so it does not stay stuck
     // after the trip ends.
     try {
@@ -114,12 +143,19 @@ class GeofenceService {
   }
 
   Future<void> _showWakeAlert(double remainingMeters) async {
-    await NotificationService.showAlarmNotification(
-      id: 1,
-      title: 'قربت من $_destName',
-      body: 'فاضل ${remainingMeters.round()} متر على محطتك. اصحى!',
-      payload: 'wakeup',
-    );
+    try {
+      await NotificationService.showAlarmNotification(
+        id: 1,
+        title: 'قربت من $_destName',
+        body: 'فاضل ${remainingMeters.round()} متر على محطتك. اصحى!',
+        payload: 'wakeup',
+      );
+    } catch (e) {
+      // لو الإشعار فشل، منسيبش _alerted = true وإلا التنبيه مش هيطلع تاني.
+      // هنحاول مع قراءة الموقع الجاية (لو لسه الرحلة شغالة).
+      debugPrint('Geofence: failed to show the wake alert: $e');
+      if (_tracking) _alerted = false;
+    }
   }
 
   /// مسافة بين نقطتين بالمتر (Haversine).

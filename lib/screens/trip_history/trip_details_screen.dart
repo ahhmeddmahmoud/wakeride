@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -7,12 +8,71 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
+import '../../data/services/app_services.dart';
 
 class TripDetailsScreen extends StatelessWidget {
-  const TripDetailsScreen({super.key, required this.data});
+  const TripDetailsScreen({super.key, required this.data, this.docId});
 
   /// The raw Firestore trip document passed from Trip History.
   final Map<String, dynamic> data;
+
+  /// Firestore document id of this trip (needed to delete it).
+  final String? docId;
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final tripRepo = Provider.of<TripRepository>(context, listen: false);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this trip?'),
+        content: const Text(
+          'It will be removed from your history and will no longer be used '
+          'to estimate trip times.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: AppColors.alertRed),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final user = FirebaseAuth.instance.currentUser;
+    final id = docId ?? data['id'] as String?;
+    if (user == null || id == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not delete this trip.')),
+      );
+      return;
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('trips')
+          .doc(id)
+          .delete();
+      tripRepo.removeTrip(id);
+      navigator.pop();
+      messenger.showSnackBar(const SnackBar(content: Text('Trip deleted')));
+    } catch (error) {
+      debugPrint('Trip delete failed (${error.runtimeType}).');
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not delete the trip. Try again.')),
+      );
+    }
+  }
 
   Widget _card({required Widget child}) {
     return Container(
@@ -87,11 +147,17 @@ class TripDetailsScreen extends StatelessWidget {
     final endedAt = (data['endedAt'] as Timestamp?)?.toDate();
     final mode = TripModel.transportModeFromValue(data['transportMode']);
     final distanceKm = (data['distanceKm'] ?? 0.0).toDouble();
-    final durationMinutes = TripModel.realisticDurationMinutes(
-      durationMinutes: (data['durationMinutes'] ?? 0) as int,
-      distanceKm: distanceKm,
-      transportMode: mode,
-    );
+    final endedEarly = data['status'] == 'ended_early';
+    final rawDuration = (data['durationMinutes'] ?? 0) as int;
+    // An early-ended trip shows its real, short time; the plausibility
+    // clamp would turn it into a made-up travel time.
+    final durationMinutes = endedEarly
+        ? rawDuration
+        : TripModel.realisticDurationMinutes(
+            durationMinutes: rawDuration,
+            distanceKm: distanceKm,
+            transportMode: mode,
+          );
     final radiusMeters = (data['alertRadiusMeters'] ?? 0).toDouble();
     final alertSound = data['alertSound'] as bool? ?? true;
     final alertVibration = data['alertVibration'] as bool? ?? true;
@@ -104,6 +170,11 @@ class TripDetailsScreen extends StatelessWidget {
                 : 'Silent';
     final isCompleted =
         data['isCompleted'] as bool? ?? (data['status'] == 'completed');
+    final statusLabel =
+        endedEarly ? 'Ended early' : (isCompleted ? 'Completed' : 'In progress');
+    final statusColor = (isCompleted && !endedEarly)
+        ? AppColors.pinGreen
+        : AppColors.pinOrange;
 
     final startLat = (data['startLatitude'] as num?)?.toDouble();
     final startLng = (data['startLongitude'] as num?)?.toDouble();
@@ -154,20 +225,31 @@ class TripDetailsScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: isCompleted
-                          ? AppColors.pinGreen.withValues(alpha: 0.12)
-                          : AppColors.pinOrange.withValues(alpha: 0.12),
+                      color: statusColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      isCompleted ? 'Completed' : 'In progress',
+                      statusLabel,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: isCompleted
-                            ? AppColors.pinGreen
-                            : AppColors.pinOrange,
+                        color: statusColor,
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: () => _confirmDelete(context),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: const Icon(Icons.delete_outline_rounded,
+                          size: 20, color: AppColors.alertRed),
                     ),
                   ),
                 ],
@@ -321,7 +403,7 @@ class TripDetailsScreen extends StatelessWidget {
                           if (endedAt != null) ...[
                             Divider(height: 1, color: AppColors.border),
                             _detailRow(
-                              'Arrived',
+                              endedEarly ? 'Ended' : 'Arrived',
                               DateFormat('E, MMM d - h:mm a')
                                   .format(endedAt),
                             ),

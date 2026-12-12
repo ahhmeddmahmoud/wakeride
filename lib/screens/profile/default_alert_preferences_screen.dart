@@ -18,6 +18,10 @@ class _DefaultAlertPreferencesScreenState
   late int _alertType; // 0 = Sound, 1 = Vibration, 2 = Sound + Vibration
   bool _isSaving = false;
 
+  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
+  Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
+
   @override
   void initState() {
     super.initState();
@@ -52,16 +56,16 @@ class _DefaultAlertPreferencesScreenState
             color: isSelected ? AppColors.primary : AppColors.cardBg,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.border,
+              color: isSelected ? AppColors.primary : _strongBorder,
             ),
           ),
           child: Center(
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: isSelected ? Colors.white : AppColors.darkNavy),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected ? Colors.white : AppColors.darkNavy),
             ),
           ),
         ),
@@ -85,7 +89,7 @@ class _DefaultAlertPreferencesScreenState
                 color: isSelected ? AppColors.primary : Colors.transparent,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
-                  color: isSelected ? AppColors.primary : AppColors.border,
+                  color: isSelected ? AppColors.primary : _strongBorder,
                   width: 2,
                 ),
               ),
@@ -113,41 +117,49 @@ class _DefaultAlertPreferencesScreenState
   Widget build(BuildContext context) {
     context.watch<ThemeController>(); // rebuild on dark mode toggle
     return Scaffold(
-      backgroundColor: AppColors.background,
+      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+      backgroundColor:
+          AppColors.isDarkMode ? AppColors.background : Colors.white,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => Navigator.maybePop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.cardBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 18, color: AppColors.darkNavy),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      'Default Alert Preferences',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkNavy,
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => Navigator.maybePop(context),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.cardBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: _strongBorder),
+                        ),
+                        child: Icon(Icons.arrow_back_ios_new_rounded,
+                            size: 18, color: AppColors.darkNavy),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Default Alert Preferences',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.darkNavy,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             Expanded(
@@ -159,13 +171,13 @@ class _DefaultAlertPreferencesScreenState
                     Text(
                       'Trip Setup will start with these values every time.',
                       style: TextStyle(
-                          fontSize: 12, color: AppColors.secondaryText),
+                          fontSize: 13, color: AppColors.secondaryText),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 24),
                     Text('Alert Distance',
                         style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
                             color: AppColors.darkNavy)),
                     const SizedBox(height: 12),
                     Row(
@@ -177,17 +189,17 @@ class _DefaultAlertPreferencesScreenState
                         _radiusOption(200, '200 m'),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 28),
                     Text('Alert Type',
                         style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
                             color: AppColors.darkNavy)),
                     const SizedBox(height: 6),
                     _alertTypeOption('Sound', 0),
                     _alertTypeOption('Vibration', 1),
                     _alertTypeOption('Sound + Vibration', 2),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 32),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(

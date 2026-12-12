@@ -58,6 +58,20 @@ class UserPrefsService extends ChangeNotifier {
   static const _keyNotifLastSeen = 'notification_last_seen';
   static const _maxLogEntries = 50;
 
+  /// The saved master switches, for code that has no BuildContext.
+  static Future<({bool sound, bool vibration})> alarmSwitches() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (
+        sound: prefs.getBool(_keyNotifSound) ?? true,
+        vibration: prefs.getBool(_keyNotifVibration) ?? true,
+      );
+    } catch (_) {
+      // Better to ring than to stay silent if the settings cannot be read.
+      return (sound: true, vibration: true);
+    }
+  }
+
   bool _notifSoundEnabled = true;
   bool _notifVibrationEnabled = true;
   double _defaultAlertRadiusMeters = 500.0;

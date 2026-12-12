@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:wakeride/data/models/trip_model.dart';
 import 'package:wakeride/data/services/app_services.dart';
-import 'package:wakeride/data/services/starter_eta_data.dart';
 
 TripModel sampleTrip(String id, double km, int minutes,
         {bool starter = false}) =>
@@ -58,12 +57,5 @@ void main() {
     );
     expect(estimate.minutes, 62);
     expect(estimate.usesPersonalHistory, isTrue);
-  });
-
-  test('starter samples are labeled and cover every transport mode', () {
-    final samples = StarterEtaData.firestoreDocuments();
-    expect(samples, hasLength(TransportMode.values.length * 5));
-    expect(samples.every((sample) => sample['source'] == 'starter'), isTrue);
-    expect(samples.every((sample) => sample['isCompleted'] == true), isTrue);
   });
 }

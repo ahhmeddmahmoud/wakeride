@@ -1,15 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
-import 'package:latlong2/latlong.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
-import '../../data/models/trip_model.dart';
-import '../../data/services/app_services.dart';
-import '../plan_trip/plan_trip_screen.dart';
-import '../plan_trip/trip_setup_screen.dart';
+import 'play_saved_trip.dart';
 
 class SavedTripsScreen extends StatefulWidget {
   const SavedTripsScreen({super.key});
@@ -19,13 +14,16 @@ class SavedTripsScreen extends StatefulWidget {
 }
 
 class _SavedTripsScreenState extends State<SavedTripsScreen> {
-  // Pin badge colors cycle per card, like the mockup.
+  // Same pin colours as the Saved Trips list on Home.
   static const _pinColors = [
     AppColors.pinOrange,
-    AppColors.alertRed,
     AppColors.primary,
     AppColors.pinGreen,
   ];
+
+  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
+  Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
 
   // The stream lives in a field so rebuilds (like a dark-mode toggle)
   // do not restart the Firestore listener and flicker the spinner.
@@ -55,19 +53,32 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     return value is Timestamp ? value.millisecondsSinceEpoch : 0;
   }
 
-  Future<void> _delete(BuildContext context, String id) async {
+  Future<void> _delete(
+    BuildContext context,
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     final messenger = ScaffoldMessenger.of(context);
+    final ref = FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('savedTrips')
+        .doc(doc.id);
+    // نسخة احتياطية عشان "Undo" يرجّع الرحلة لو اتمسحت بالغلط.
+    final backup = Map<String, dynamic>.from(doc.data());
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('savedTrips')
-          .doc(id)
-          .delete();
+      await ref.delete();
       messenger.showSnackBar(
-        const SnackBar(content: Text('Saved trip removed')),
+        SnackBar(
+          content: const Text('Saved trip removed'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              ref.set(backup).catchError((_) {});
+            },
+          ),
+        ),
       );
     } catch (_) {
       messenger.showSnackBar(
@@ -79,157 +90,104 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     }
   }
 
-  Future<void> _playSavedTrip(
-    BuildContext context,
-    Map<String, dynamic> data,
-  ) async {
-    final destination = data['destinationName'] as String? ?? 'Destination';
-    final destLat = (data['destLatitude'] as num?)?.toDouble();
-    final destLng = (data['destLongitude'] as num?)?.toDouble();
-    final startLat = (data['startLatitude'] as num?)?.toDouble();
-    final startLng = (data['startLongitude'] as num?)?.toDouble();
-
-    if (destLat != null && destLng != null) {
-      String? startName =
-          (data['startLocationName'] as String?) ?? 'Saved start point';
-      LatLng? startLocation = (startLat != null && startLng != null)
-          ? LatLng(startLat, startLng)
-          : null;
-
-      // The saved start only makes sense when he is actually near it.
-      // Replaying from somewhere else (mid-route, another city) would
-      // measure the whole trip from the wrong origin, so fall back to
-      // live GPS and tell him why.
-      if (startLocation != null) {
-        try {
-          final position = await LocationService.getCurrentPosition()
-              .timeout(const Duration(seconds: 3));
-          if (position != null) {
-            final gapMeters = Geolocator.distanceBetween(
-              position.latitude,
-              position.longitude,
-              startLocation.latitude,
-              startLocation.longitude,
-            );
-            if (gapMeters > 2000) {
-              startLocation = null; // Trip Setup falls back to live GPS.
-              startName = null;
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                        'You are not near the saved start, so the trip will start from your current location.'),
-                  ),
-                );
-              }
-            }
-          }
-        } catch (_) {
-          // GPS unavailable or slow: keep the saved start pinned.
-        }
-      }
-      if (!context.mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => TripSetupScreen(
-            destinationName: destination,
-            destinationLocation: LatLng(destLat, destLng),
-            // Replay with the saved transport mode instead of always
-            // falling back to the bus default.
-            initialTransportMode:
-                TripModel.transportModeFromValue(data['transportMode']),
-            // Replay the saved alert radius and start point too; without
-            // a saved start, Trip Setup falls back to the device GPS.
-            initialRadiusMeters:
-                (data['alertRadiusMeters'] as num?)?.toDouble(),
-            initialStartName: startName,
-            initialStartLocation: startLocation,
-          ),
-        ),
-      );
-    } else {
-      // Older saved trips without coordinates open in Plan Trip, which
-      // fills in the saved name, transport mode and radius itself.
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PlanTripScreen(savedRoute: data),
-        ),
-      );
-    }
-  }
-
   Widget _savedTripCard(BuildContext context, int index,
       QueryDocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data();
     final start = data['startLocationName'] as String? ?? 'Starting point';
     final destination = data['destinationName'] as String? ?? 'Destination';
-    final subtitle = data['transportModeLabel'] as String? ??
+    final rawMode = data['transportModeLabel'] as String? ??
         data['transportMode'] as String? ??
         'Route';
+    // "Microbus · ميكروباص" → "Microbus" (لغة واحدة، زي الهوم)
+    final modeLabel = rawMode.split('·').first.trim();
     final pinColor = _pinColors[index % _pinColors.length];
 
-    // The whole card replays the trip; the play icon is a visual hint.
+    final nameStyle = TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: AppColors.darkNavy,
+    );
+
+    // The decoration lives on the Material (not on an inner Container) so
+    // the InkWell ripple is actually visible.
     return Material(
-      color: Colors.transparent,
-      child: InkWell(
+      color: AppColors.cardBg,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _playSavedTrip(context, data),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
-          ),
+        side: BorderSide(color: _strongBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        // The whole card replays the trip; the play icon is a visual hint.
+        onTap: () => playSavedTrip(context, data),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: pinColor.withValues(alpha: 0.12),
-                child:
-                    Icon(Icons.location_on_rounded, color: pinColor, size: 20),
-              ),
-              const SizedBox(width: 12),
+              Icon(Icons.location_on_rounded, color: pinColor, size: 22),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '$start → $destination',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkNavy,
-                      ),
+                    // الاسمين منفصلين مع سهم بينهم عشان اتجاه السهم ما
+                    // يتلخبطش مع النص العربي (RTL)
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            start,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: nameStyle,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 14,
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            destination,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: nameStyle,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      subtitle,
+                      modeLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 11, color: AppColors.secondaryText),
+                          fontSize: 12, color: AppColors.secondaryText),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const CircleAvatar(
-                radius: 18,
-                backgroundColor: AppColors.primary,
-                child: Icon(Icons.play_arrow_rounded,
-                    color: Colors.white, size: 20),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.primary, width: 1.5),
+                ),
+                child: const Icon(Icons.play_arrow_rounded,
+                    color: AppColors.primary, size: 20),
               ),
               PopupMenuButton<String>(
                 tooltip: 'Saved trip options',
                 icon: Icon(Icons.more_vert_rounded,
                     size: 20, color: AppColors.secondaryText),
                 onSelected: (value) {
-                  if (value == 'remove') _delete(context, doc.id);
+                  if (value == 'remove') _delete(context, doc);
                 },
                 itemBuilder: (context) => const [
                   PopupMenuItem(value: 'remove', child: Text('Remove')),
@@ -249,52 +207,62 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     final stream = _stream;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+      backgroundColor:
+          AppColors.isDarkMode ? AppColors.background : Colors.white,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header (mockup screen 9)
+            // Header: نفس مقاسات هيدر الهوم والسجل (فوق 20، ارتفاع 40)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  // This screen is also a Home tab; only show the back
-                  // arrow when there is a page to go back to.
-                  if (Navigator.canPop(context)) ...[
-                    GestureDetector(
-                      onTap: () => Navigator.maybePop(context),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.cardBg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Row(
+                  children: [
+                    // This screen is also a Home tab; only show the back
+                    // arrow when there is a page to go back to.
+                    if (Navigator.canPop(context)) ...[
+                      GestureDetector(
+                        onTap: () => Navigator.maybePop(context),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.cardBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _strongBorder),
+                          ),
+                          child: Icon(Icons.arrow_back_ios_new_rounded,
+                              size: 18, color: AppColors.darkNavy),
                         ),
-                        child: Icon(Icons.arrow_back_ios_new_rounded,
-                            size: 18, color: AppColors.darkNavy),
+                      ),
+                      const SizedBox(width: 14),
+                    ],
+                    Expanded(
+                      child: Text(
+                        'Saved Trips',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.darkNavy,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    TextButton.icon(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, '/select_destination'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add'),
+                    ),
                   ],
-                  Expanded(
-                    child: Text(
-                      'Saved Trips',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkNavy,
-                      ),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, '/select_destination'),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add'),
-                  ),
-                ],
+                ),
               ),
             ),
             Expanded(
@@ -306,8 +274,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                       stream: stream,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
-                          return const Center(
-                              child: Text('Could not load saved trips.'));
+                          return Center(
+                              child: Text('Could not load saved trips.',
+                                  style: TextStyle(
+                                      color: AppColors.secondaryText)));
                         }
                         if (!snapshot.hasData) {
                           return const Center(
@@ -336,7 +306,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                                             color: AppColors.darkNavy)),
                                     const SizedBox(height: 6),
                                     Text(
-                                        'Save a route from Plan a Trip and it will appear here.',
+                                        'Tap the bookmark icon in Trip Setup to save a route, and it will appear here.',
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                             color: AppColors.secondaryText)),
@@ -345,10 +315,10 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                           );
                         }
                         return ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
                           itemCount: docs.length,
                           separatorBuilder: (_, __) =>
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
                           itemBuilder: (context, index) =>
                               _savedTripCard(context, index, docs[index]),
                         );

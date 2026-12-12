@@ -1,145 +1,290 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
+import '../widgets/cached_stream_builder.dart';
 
 class TripInsightsScreen extends StatelessWidget {
   const TripInsightsScreen({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
+  static Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
 
-    if (user == null) {
-      return const Scaffold(
-        body: Center(child: Text('Please log in to view trip insights.')),
-      );
-    }
+  static String _formatMinutes(int minutes) {
+    if (minutes < 60) return '$minutes min';
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    return rest == 0 ? '$hours h' : '$hours h $rest min';
+  }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Trip Insights')),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .collection('trips')
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          final docs = snapshot.data?.docs ?? [];
-          final int totalTrips = docs.length;
-          final completedDocs = docs.where((doc) {
-            final data = doc.data() as Map<String, dynamic>;
-            return data['isCompleted'] == true;
-          }).toList();
-          final inProgressTrips = totalTrips - completedDocs.length;
-
-          double totalKm = 0;
-          int totalMins = 0;
-
-          for (var doc in completedDocs) {
-            final data = doc.data() as Map<String, dynamic>;
-            final distanceKm = (data['distanceKm'] ?? 0.0).toDouble();
-            final mode =
-                TripModel.transportModeFromValue(data['transportMode']);
-            totalKm += distanceKm;
-            totalMins += TripModel.realisticDurationMinutes(
-              durationMinutes: (data['durationMinutes'] ?? 0) as int,
-              distanceKm: distanceKm,
-              transportMode: mode,
-            );
-          }
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Overview Analytics',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    _buildStatCard('Total Trips', '$totalTrips',
-                        Icons.route_rounded, Colors.blue),
-                    const SizedBox(width: 12),
-                    _buildStatCard(
-                        'Total Distance',
-                        '${totalKm.toStringAsFixed(1)} km',
-                        Icons.map_rounded,
-                        Colors.green),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _buildStatCard('Completed Time', '$totalMins min',
-                        Icons.timer_rounded, Colors.orange),
-                    const SizedBox(width: 12),
-                    _buildStatCard('In Progress', '$inProgressTrips',
-                        Icons.directions_bus_rounded, Colors.purple),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.psychology, color: AppColors.primary),
-                            SizedBox(width: 8),
-                            Text('ETA Model',
-                                style: TextStyle(fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'ETA uses linear regression on completed trips for the selected transport type. Until enough matching trips are recorded, it uses a transport-specific estimate.',
-                          style: TextStyle(
-                              color: AppColors.secondaryText, fontSize: 13),
-                        ),
-                      ],
-                    ),
+  Widget _header(BuildContext context) {
+    // Header: نفس مقاسات باقي الشاشات (فوق 20، ارتفاع 40)
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(
+          children: [
+            if (Navigator.canPop(context)) ...[
+              GestureDetector(
+                onTap: () => Navigator.maybePop(context),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _strongBorder),
                   ),
+                  child: Icon(Icons.arrow_back_ios_new_rounded,
+                      size: 18, color: AppColors.darkNavy),
                 ),
-              ],
+              ),
+              const SizedBox(width: 14),
+            ],
+            Expanded(
+              child: Text(
+                'Trip Insights',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.darkNavy,
+                ),
+              ),
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildStatCard(
-      String title, String value, IconData icon, Color color) {
+  Widget _statCard(String title, String value, IconData icon, Color color) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
+          color: AppColors.cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _strongBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color, size: 28),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 18),
+            ),
             const SizedBox(height: 12),
-            Text(value,
-                style: TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.bold, color: color)),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppColors.darkNavy,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(title,
-                style: TextStyle(fontSize: 12, color: AppColors.secondaryText)),
+            Text(
+              title,
+              style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    context.watch<ThemeController>(); // rebuild on dark mode toggle
+    final user = FirebaseAuth.instance.currentUser;
+    // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+    final pageBackground =
+        AppColors.isDarkMode ? AppColors.background : Colors.white;
+
+    if (user == null) {
+      return Scaffold(
+        backgroundColor: pageBackground,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _header(context),
+              Expanded(
+                child: Center(
+                  child: Text('Please log in to view trip insights.',
+                      style: TextStyle(color: AppColors.secondaryText)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: pageBackground,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header(context),
+            Expanded(
+              child: CachedStreamBuilder<QuerySnapshot>(
+                key: ValueKey(user.uid),
+                create: () => FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(user.uid)
+                    .collection('trips')
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text('Could not load your trips.',
+                          style: TextStyle(color: AppColors.secondaryText)),
+                    );
+                  }
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+
+                  // الأرقام بتعدّ الرحلات اللي وصلت فعلاً بس. الرحلة اللي
+                  // اتنهت بدري ليها عدّاد لوحدها، وبيانات الـ starter
+                  // والرحلات اللي لسه شغالة ما بتتحسبش.
+                  var completedTrips = 0;
+                  var endedEarlyTrips = 0;
+                  var totalKm = 0.0;
+                  var totalMins = 0;
+
+                  for (final doc
+                      in snapshot.data?.docs ?? <QueryDocumentSnapshot>[]) {
+                    final data = doc.data() as Map<String, dynamic>;
+                    if (data['source'] == 'starter') continue;
+                    if (data['status'] == 'ended_early') {
+                      endedEarlyTrips++;
+                      continue;
+                    }
+                    if (data['isCompleted'] != true) continue;
+
+                    completedTrips++;
+                    final distanceKm =
+                        (data['distanceKm'] as num?)?.toDouble() ?? 0.0;
+                    final mode =
+                        TripModel.transportModeFromValue(data['transportMode']);
+                    totalKm += distanceKm;
+                    totalMins += TripModel.realisticDurationMinutes(
+                      durationMinutes:
+                          (data['durationMinutes'] as num?)?.round() ?? 0,
+                      distanceKm: distanceKm,
+                      transportMode: mode,
+                    );
+                  }
+
+                  final noTripsYet =
+                      completedTrips == 0 && endedEarlyTrips == 0;
+
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Overview',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.darkNavy,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            _statCard('Trips', '$completedTrips',
+                                Icons.route_rounded, AppColors.primary),
+                            const SizedBox(width: 12),
+                            _statCard(
+                                'Distance',
+                                '${totalKm.toStringAsFixed(1)} km',
+                                Icons.map_rounded,
+                                AppColors.pinGreen),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            _statCard('Travel Time', _formatMinutes(totalMins),
+                                Icons.timer_rounded, AppColors.accent),
+                            const SizedBox(width: 12),
+                            _statCard('Ended Early', '$endedEarlyTrips',
+                                Icons.flag_rounded, AppColors.pinOrange),
+                          ],
+                        ),
+                        if (noTripsYet) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            'No trips yet. Finish a trip and your stats will show up here.',
+                            style: TextStyle(
+                                fontSize: 13, color: AppColors.secondaryText),
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardBg,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: _strongBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.auto_graph_rounded,
+                                      color: AppColors.primary),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'How ETA works',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.darkNavy,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'ETA learns from your own completed trips for the selected transport type. '
+                                'Trips you end early are not used. '
+                                'Until there are enough matching trips, it uses a trained model for Egypt, '
+                                'and then a transport-specific estimate.',
+                                style: TextStyle(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 13,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),

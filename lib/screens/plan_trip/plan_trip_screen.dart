@@ -14,6 +14,7 @@ import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
 import '../../data/services/geocoding_service.dart';
 import '../../data/services/routing_service.dart';
+import 'trip_setup_screen.dart';
 
 class PlanTripScreen extends StatefulWidget {
   const PlanTripScreen({super.key, this.savedRoute});
@@ -37,14 +38,21 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       TextEditingController(text: 'Arab Open University');
 
   static const LatLng _aouCampus = LatLng(30.155236, 31.612892);
+
+  // حدود أوضح في الوضع الفاتح (زي باقي الشاشات)
+  Color get _strongBorder =>
+      AppColors.isDarkMode ? AppColors.border : const Color(0xFFCBD5E1);
   LatLng _startLocation = _aouCampus;
   LatLng _destLocation = _aouCampus;
+  // false while the text in the destination field does not match
+  // _destLocation. Start and Save are blocked until the user picks a place.
+  bool _destConfirmed = true;
   RoadRoute? _roadRoute;
   bool _isLoadingRoute = false;
   bool _mapReady = false;
   int _routeRequestId = 0;
 
-  double _selectedRadiusMeters = 300.0;
+  double _selectedRadiusMeters = 500.0;
   bool _isSaving = false;
 
   // متغيرات قائمة الاقتراحات الحية
@@ -73,6 +81,9 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       final lng = savedRoute['destLongitude'];
       if (lat is num && lng is num) {
         _destLocation = LatLng(lat.toDouble(), lng.toDouble());
+      } else {
+        // Old saved route with a name only: the pin is still the default.
+        _destConfirmed = false;
       }
       _selectedTransportMode =
           TripModel.transportModeFromValue(savedRoute['transportMode']);
@@ -297,10 +308,8 @@ class _PlanTripScreenState extends State<PlanTripScreen>
 
   Future<void> _loadRoadRoute() async {
     final requestId = ++_routeRequestId;
-    final supportsRoadRoute = _selectedTransportMode == TransportMode.bus ||
-        _selectedTransportMode == TransportMode.microbus ||
-        _selectedTransportMode == TransportMode.other;
-    if (!supportsRoadRoute || !_hasCurrentLocation) {
+    // Bus and microbus are the only modes now, and both support road routes.
+    if (!_hasCurrentLocation) {
       setState(() {
         _roadRoute = null;
         _isLoadingRoute = false;
@@ -328,8 +337,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       'api': '1',
       'origin': '${_startLocation.latitude},${_startLocation.longitude}',
       'destination': '${_destLocation.latitude},${_destLocation.longitude}',
-      if (_selectedTransportMode != TransportMode.other)
-        'travelmode': 'transit',
+      'travelmode': 'transit',
     });
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
@@ -342,11 +350,30 @@ class _PlanTripScreenState extends State<PlanTripScreen>
   @override
   void dispose() {
     _introController.dispose();
+    _mapController.dispose();
     _suggestionDebounce?.cancel();
     _destinationNameDebounce?.cancel();
     _startSearchController.dispose();
     _destSearchController.dispose();
     super.dispose();
+  }
+
+  void _onDestinationTyped(String input) {
+    // A pending map lookup must not overwrite what the user is typing.
+    _destinationNameDebounce?.cancel();
+    _destinationNameRequestId++;
+    _destConfirmed = false;
+    _fetchSuggestions(input);
+  }
+
+  bool _checkDestination() {
+    if (_destConfirmed) return true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content:
+              Text('Pick a destination from the list or tap it on the map.')),
+    );
+    return false;
   }
 
   void _fetchSuggestions(String input) {
@@ -377,29 +404,22 @@ class _PlanTripScreenState extends State<PlanTripScreen>
   Future<void> _requestPlaceSuggestions(String query, int requestId) async {
     String? geoapifyFailureMessage;
     String? fallbackFailureMessage;
+    var geoResults = <Map<String, dynamic>>[];
     if (GeocodingService.geoapifyApiKey.isNotEmpty) {
       final result = await GeocodingService.geoapifyAutocomplete(query);
       if (!mounted || requestId != _suggestionRequestId) return;
       final predictions = result.predictions;
       if (predictions != null) {
-        setState(() {
-          _destSuggestions = predictions;
-          _showDestSuggestions = true;
-          _isFetchingSuggestions = false;
-          _suggestionMessage = predictions.isEmpty
-              ? 'No places found in Egypt. Try another name.'
-              : null;
-        });
-        return;
+        geoResults = predictions;
+      } else {
+        geoapifyFailureMessage = result.failureMessage ??
+            'Geoapify search is unavailable. Check your connection or API key.';
       }
-      geoapifyFailureMessage = result.failureMessage ??
-          'Geoapify search is unavailable. Check your connection or API key.';
     }
 
     final uri = Uri.https('photon.komoot.io', '/api', {
       'q': query,
-      'lang': 'ar',
-      'limit': '6',
+      'limit': '8',
       'countrycode': 'EG',
     });
     try {
@@ -416,10 +436,10 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final features = data['features'] as List<dynamic>? ?? [];
       setState(() {
-        _destSuggestions = features;
+        _destSuggestions = [...geoResults, ...features];
         _showDestSuggestions = true;
         _isFetchingSuggestions = false;
-        _suggestionMessage = features.isEmpty
+        _suggestionMessage = (geoResults.isEmpty && features.isEmpty)
             ? 'No places found in Egypt. Try another name.'
             : null;
       });
@@ -428,6 +448,15 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       fallbackFailureMessage ??=
           'Could not read place search results. Try again or choose the map point.';
       debugPrint('Place search failed (${error.runtimeType}).');
+      if (geoResults.isNotEmpty) {
+        setState(() {
+          _destSuggestions = geoResults;
+          _showDestSuggestions = true;
+          _isFetchingSuggestions = false;
+          _suggestionMessage = null;
+        });
+        return;
+      }
       var deviceResults = <Map<String, dynamic>>[];
       try {
         final locations = await _geocoder.locationFromAddress('$query, Egypt');
@@ -509,6 +538,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       setState(() {
         _destLocation = selectedLocation;
         _destSearchController.text = selectedName;
+        _destConfirmed = true;
         _showDestSuggestions = false;
         _suggestionMessage = null;
       });
@@ -537,32 +567,9 @@ class _PlanTripScreenState extends State<PlanTripScreen>
           .collection('trips')
           .get();
 
-      final fetchedTrips = snapshot.docs.map((doc) {
-        final data = doc.data();
-        return TripModel(
-          id: data['id'] ?? doc.id,
-          title: data['title'] ?? '',
-          startLocationName: data['startLocationName'] ?? '',
-          destinationName: data['destinationName'] ?? '',
-          startLocation: LatLng(
-            (data['startLatitude'] ?? 31.2001).toDouble(),
-            (data['startLongitude'] ?? 29.9187).toDouble(),
-          ),
-          destinationLocation: LatLng(
-            (data['destLatitude'] ?? 31.2156).toDouble(),
-            (data['destLongitude'] ?? 29.9553).toDouble(),
-          ),
-          transportMode:
-              TripModel.transportModeFromValue(data['transportMode']),
-          alertRadiusMeters: (data['alertRadiusMeters'] ?? 300.0).toDouble(),
-          dateTime:
-              (data['dateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
-          durationMinutes: data['durationMinutes'] ?? 0,
-          distanceKm: (data['distanceKm'] ?? 0.0).toDouble(),
-          isCompleted: data['isCompleted'] ?? (data['status'] == 'completed'),
-          isStarterData: data['source'] == 'starter',
-        );
-      }).toList();
+      final fetchedTrips = snapshot.docs
+          .map((doc) => TripModel.fromFirestore(doc.id, doc.data()))
+          .toList();
 
       if (mounted) {
         setState(() {
@@ -623,7 +630,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
         decoration: BoxDecoration(
           color: AppColors.cardBg,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: _strongBorder),
           boxShadow: [
             BoxShadow(
               color: AppColors.darkNavy.withValues(alpha: 0.04),
@@ -636,10 +643,10 @@ class _PlanTripScreenState extends State<PlanTripScreen>
           children: [
             Column(
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 16,
-                  backgroundColor: Color(0xFFE8F7F4),
-                  child: Icon(Icons.my_location_rounded,
+                  backgroundColor: AppColors.accent.withValues(alpha: 0.14),
+                  child: const Icon(Icons.my_location_rounded,
                       color: AppColors.accent, size: 17),
                 ),
                 Container(
@@ -648,10 +655,10 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                   margin: const EdgeInsets.symmetric(vertical: 3),
                   color: AppColors.border,
                 ),
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 16,
-                  backgroundColor: Color(0xFFFFEEF1),
-                  child: Icon(Icons.location_on_rounded,
+                  backgroundColor: AppColors.alertRed.withValues(alpha: 0.12),
+                  child: const Icon(Icons.location_on_rounded,
                       color: AppColors.alertRed, size: 18),
                 ),
               ],
@@ -713,7 +720,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                     ),
                     style: const TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w600),
-                    onChanged: _fetchSuggestions,
+                    onChanged: _onDestinationTyped,
                   ),
                 ],
               ),
@@ -741,7 +748,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
         selectedColor: AppColors.primary,
         backgroundColor: AppColors.cardBg,
         side: BorderSide(
-            color: isSelected ? AppColors.primary : AppColors.border),
+            color: isSelected ? AppColors.primary : _strongBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         onSelected: (_) {
           setState(() => _selectedTransportMode = mode);
@@ -765,122 +772,27 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       selectedColor: AppColors.primary,
       backgroundColor: AppColors.cardBg,
       side:
-          BorderSide(color: isSelected ? AppColors.primary : AppColors.border),
+          BorderSide(color: isSelected ? AppColors.primary : _strongBorder),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       onSelected: (_) => setState(() => _selectedRadiusMeters = radius),
     );
   }
 
-  Future<void> _handleStartTrip(
-      TripRepository tripRepo, int predictedTime, double distanceKm) async {
-    if (!_hasCurrentLocation) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              const Text('Turn on Location and allow WakeRide to access it.'),
-          action: SnackBarAction(
-            label: 'Settings',
-            onPressed: () => unawaited(LocationService.openSettings()),
-          ),
+  /// Starting a trip happens in one place, Trip Setup, which also turns on
+  /// the arrival notification and applies the alert preferences.
+  void _handleStartTrip() {
+    if (!_checkDestination()) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TripSetupScreen(
+          destinationName: _destSearchController.text.trim(),
+          destinationLocation: _destLocation,
+          initialTransportMode: _selectedTransportMode,
+          initialRadiusMeters: _selectedRadiusMeters,
         ),
-      );
-      return;
-    }
-    setState(() => _isSaving = true);
-
-    final hasLocationPermission = await LocationService.checkPermissions();
-    if (!hasLocationPermission) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Location permission is required to track.'),
-            action: SnackBarAction(
-              label: 'Settings',
-              onPressed: () => unawaited(LocationService.openSettings()),
-            ),
-          ),
-        );
-        setState(() => _isSaving = false);
-      }
-      return;
-    }
-
-    try {
-      await NotificationService.requestNotificationPermission();
-    } catch (_) {
-      // Foreground sound and vibration still work if notifications are denied.
-    }
-
-    final currentUser = FirebaseAuth.instance.currentUser;
-    final tripId = DateTime.now().millisecondsSinceEpoch.toString();
-    final startName = _startSearchController.text.trim().isEmpty
-        ? 'Start Point'
-        : _startSearchController.text.trim();
-    final destName = _destSearchController.text.trim().isEmpty
-        ? 'Destination'
-        : _destSearchController.text.trim();
-
-    final newTrip = TripModel(
-      id: tripId,
-      title: '$startName → $destName',
-      startLocationName: startName,
-      destinationName: destName,
-      startLocation: _startLocation,
-      destinationLocation: _destLocation,
-      alertRadiusMeters: _selectedRadiusMeters,
-      dateTime: DateTime.now(),
-      durationMinutes: predictedTime,
-      distanceKm: distanceKm,
-      isCompleted: false,
-      transportMode: _selectedTransportMode,
+      ),
     );
-
-    try {
-      if (currentUser != null) {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(currentUser.uid)
-            .collection('trips')
-            .doc(tripId)
-            .set({
-          'id': tripId,
-          'title': newTrip.title,
-          'startLocationName': startName,
-          'destinationName': destName,
-          'transportMode': _selectedTransportMode.name,
-          'startLatitude': _startLocation.latitude,
-          'startLongitude': _startLocation.longitude,
-          'destLatitude': _destLocation.latitude,
-          'destLongitude': _destLocation.longitude,
-          'alertRadiusMeters': _selectedRadiusMeters,
-          'dateTime': FieldValue.serverTimestamp(),
-          'durationMinutes': predictedTime,
-          'distanceKm': distanceKm,
-          'isCompleted': false,
-          'status': 'in_progress',
-        });
-      }
-
-      final trackingStarted = await tripRepo.startTrip(newTrip);
-      if (!trackingStarted) {
-        throw StateError(
-            'Location permission is required to start trip tracking.');
-      }
-
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/trip_in_progress');
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Could not start the trip. Check your connection and try again.'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
   }
 
   Future<void> _savePlannedRoute() async {
@@ -891,6 +803,22 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       );
       return;
     }
+    // Without a GPS fix _startLocation is still the default point.
+    if (!_hasCurrentLocation) {
+      // Try again, so the next press works once Location is on.
+      unawaited(_loadCurrentLocation());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Turn on Location to save this route.'),
+          action: SnackBarAction(
+            label: 'Settings',
+            onPressed: () => unawaited(LocationService.openSettings()),
+          ),
+        ),
+      );
+      return;
+    }
+    if (!_checkDestination()) return;
     final destination = _destSearchController.text.trim();
     if (destination.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -903,7 +831,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
       final id =
           '${_selectedTransportMode.name}_${_startLocation.latitude.toStringAsFixed(5)}_${_startLocation.longitude.toStringAsFixed(5)}_${_destLocation.latitude.toStringAsFixed(5)}_${_destLocation.longitude.toStringAsFixed(5)}'
               .replaceAll('.', '_');
-      await FirebaseFirestore.instance
+      unawaited(FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .collection('savedTrips')
@@ -920,11 +848,14 @@ class _PlanTripScreenState extends State<PlanTripScreen>
         'transportModeLabel': _selectedTransportMode.label,
         'alertRadiusMeters': _selectedRadiusMeters,
         'savedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true))
+          .catchError((Object e) {
+        debugPrint('Firestore write failed (${e.runtimeType}).');
+      }));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Trip saved. You can find it in your profile.')),
+              content: Text('Trip saved. You can find it in the Saved tab.')),
         );
       }
     } catch (_) {
@@ -963,11 +894,15 @@ class _PlanTripScreenState extends State<PlanTripScreen>
     );
     final predictedTime = etaEstimate.minutes;
 
+    final pageBackground =
+        AppColors.isDarkMode ? AppColors.background : Colors.white;
+
     return Scaffold(
+      backgroundColor: pageBackground,
       appBar: AppBar(
         title: const Text('Plan your trip'),
         centerTitle: false,
-        backgroundColor: AppColors.background,
+        backgroundColor: pageBackground,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
@@ -1009,7 +944,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                   decoration: BoxDecoration(
                     color: AppColors.cardBg,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: _strongBorder),
                     boxShadow: const [
                       BoxShadow(
                           color: Colors.black12,
@@ -1143,7 +1078,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                 decoration: BoxDecoration(
                   color: AppColors.cardBg,
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: _strongBorder),
                   boxShadow: [
                     BoxShadow(
                       color: AppColors.darkNavy.withValues(alpha: 0.06),
@@ -1173,8 +1108,9 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                           onTap: (tapPosition, point) {
                             setState(() {
                               _destLocation = point;
-                              _destSearchController.text =
-                                  'Finding place name…';
+                              // Stays as the name if the lookup fails offline.
+                              _destSearchController.text = 'Pinned location';
+                              _destConfirmed = true;
                               _showDestSuggestions = false;
                             });
                             _queueDestinationNameLookup(point);
@@ -1326,14 +1262,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                               child: Text(
                                 _roadRoute != null
                                     ? 'Road route · ${_roadRoute!.distanceKm.toStringAsFixed(1)} km'
-                                    : (_selectedTransportMode ==
-                                                TransportMode.metro ||
-                                            _selectedTransportMode ==
-                                                TransportMode.tram ||
-                                            _selectedTransportMode ==
-                                                TransportMode.train)
-                                        ? 'Direct map preview · use Google Maps for transit route'
-                                        : 'Direct line · road route unavailable',
+                                    : 'Direct line · road route unavailable',
                                 style: const TextStyle(
                                     fontSize: 11, fontWeight: FontWeight.w600),
                               ),
@@ -1356,7 +1285,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                     minimumSize: const Size(double.infinity, 50),
                     foregroundColor: AppColors.primary,
                     backgroundColor: AppColors.cardBg,
-                    side: BorderSide(color: AppColors.border),
+                    side: BorderSide(color: _strongBorder),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15)),
                     textStyle: const TextStyle(
@@ -1374,8 +1303,12 @@ class _PlanTripScreenState extends State<PlanTripScreen>
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children:
-                      TransportMode.values.map(_buildTransportChip).toList(),
+                  children: TransportMode.values
+                      .where((mode) =>
+                          mode == TransportMode.bus ||
+                          mode == TransportMode.microbus)
+                      .map(_buildTransportChip)
+                      .toList(),
                 ),
               ),
             ),
@@ -1399,12 +1332,23 @@ class _PlanTripScreenState extends State<PlanTripScreen>
             ),
             _enter(
               5,
-              Wrap(
-                spacing: 8,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildRadiusChip(100, '100 m · Close'),
-                  _buildRadiusChip(300, '300 m · Recommended'),
-                  _buildRadiusChip(500, '500 m · Early'),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      _buildRadiusChip(200, '200 m · Close'),
+                      _buildRadiusChip(500, '500 m · Recommended'),
+                      _buildRadiusChip(1000, '1 km · Early'),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'When you travel fast, the alert starts a little earlier so you don’t miss your stop.',
+                    style: TextStyle(
+                        fontSize: 12, color: AppColors.secondaryText),
+                  ),
                 ],
               ),
             ),
@@ -1596,8 +1540,7 @@ class _PlanTripScreenState extends State<PlanTripScreen>
                   child: ElevatedButton(
                     onPressed: _isSaving
                         ? null
-                        : () => _handleStartTrip(
-                            tripRepo, predictedTime, distanceKm),
+                        : _handleStartTrip,
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 220),
                       switchInCurve: Curves.easeOutCubic,
