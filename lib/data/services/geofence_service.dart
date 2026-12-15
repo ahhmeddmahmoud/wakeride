@@ -124,11 +124,6 @@ class GeofenceService {
     }
   }
 
-  /// بعد الـ snooze: نسمح للتنبيه إنه يطلع تاني.
-  void rearm() {
-    _alerted = false;
-  }
-
   Future<void> stop() async {
     _tracking = false;
     _alerted = false;

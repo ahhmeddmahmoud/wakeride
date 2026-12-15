@@ -24,7 +24,6 @@ void main() {
   test('uses a bounded typical-speed estimate with no history', () {
     final estimate = EtaPredictionService.estimate(distanceKm: 20, history: []);
     expect(estimate.minutes, 60);
-    expect(estimate.trainingTripCount, 0);
     expect(estimate.usesPersonalHistory, isFalse);
   });
 
@@ -42,7 +41,6 @@ void main() {
     );
     expect(estimate.minutes, 35);
     expect(estimate.usesPersonalHistory, isTrue);
-    expect(estimate.usesStarterData, isFalse);
   });
 
   test('returns one minute for zero distance', () {

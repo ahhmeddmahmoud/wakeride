@@ -179,14 +179,10 @@ class NotificationService {
 class EtaEstimate {
   const EtaEstimate({
     required this.minutes,
-    required this.trainingTripCount,
     required this.usesPersonalHistory,
-    required this.usesStarterData,
   });
   final int minutes;
-  final int trainingTripCount;
   final bool usesPersonalHistory;
-  final bool usesStarterData;
 }
 
 class EtaPredictionService {
@@ -207,9 +203,7 @@ class EtaPredictionService {
     if (distanceKm <= 0) {
       return const EtaEstimate(
         minutes: 1,
-        trainingTripCount: 0,
         usesPersonalHistory: false,
-        usesStarterData: false,
       );
     }
 
@@ -263,9 +257,7 @@ class EtaPredictionService {
               .round()
               .clamp(minimumDuration, 1440)
               .toInt(),
-          trainingTripCount: recentDurations.length,
           usesPersonalHistory: true,
-          usesStarterData: false,
         );
       }
     }
@@ -278,9 +270,7 @@ class EtaPredictionService {
       if (personalEstimate != null) {
         return EtaEstimate(
           minutes: personalEstimate,
-          trainingTripCount: modeHistory.length,
           usesPersonalHistory: true,
-          usesStarterData: false,
         );
       }
       final medianSpeed = _median(modeHistory
@@ -296,9 +286,7 @@ class EtaPredictionService {
               .round()
               .clamp(minimum, 1440)
               .toInt(),
-          trainingTripCount: modeHistory.length,
           usesPersonalHistory: true,
-          usesStarterData: false,
         );
       }
     }
@@ -318,9 +306,7 @@ class EtaPredictionService {
           };
     return EtaEstimate(
       minutes: (distanceKm / speedKmH * 60).round().clamp(5, 1440),
-      trainingTripCount: 0,
       usesPersonalHistory: false,
-      usesStarterData: false,
     );
   }
 
@@ -385,9 +371,7 @@ class EtaPredictionService {
         if (minutes > 0) {
           return EtaEstimate(
             minutes: minutes,
-            trainingTripCount: 0,
             usesPersonalHistory: false,
-            usesStarterData: false,
           );
         }
       }

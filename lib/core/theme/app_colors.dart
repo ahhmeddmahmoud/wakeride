@@ -33,12 +33,7 @@ class AppColors {
   // Brand
   static Color get primary => isDarkMode ? darkPrimary : lightPrimary;
   static Color get onPrimary => isDarkMode ? darkOnPrimary : lightOnPrimary;
-  static Color get accent => primary;
   static Color get alert => isDarkMode ? darkAlert : lightAlert;
-
-  /// Light-mode alert color as a constant, only for old const-only call sites
-  /// (plan_trip_screen.dart). Everything else should use [alert].
-  static const Color alertRed = lightAlert;
 
   /// Text and icons in the brand color; both primaries already pass AA on
   /// their own background.
