@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/alarm_tone.dart';
+import '../models/trip_model.dart';
 
 /// One entry in the local notification log.
 class AppNotificationEntry {
@@ -88,7 +89,7 @@ class UserPrefsService extends ChangeNotifier {
   String _alarmToneId = AlarmTone.defaultId;
   bool _notifSoundEnabled = true;
   bool _notifVibrationEnabled = true;
-  double _defaultAlertRadiusMeters = 500.0;
+  double _defaultAlertRadiusMeters = TripModel.defaultAlertRadiusMeters;
   int _defaultAlertType = 2;
 
   bool get notifSoundEnabled => _notifSoundEnabled;
@@ -101,7 +102,8 @@ class UserPrefsService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _notifSoundEnabled = prefs.getBool(_keyNotifSound) ?? true;
     _notifVibrationEnabled = prefs.getBool(_keyNotifVibration) ?? true;
-    _defaultAlertRadiusMeters = prefs.getDouble(_keyAlertRadius) ?? 500.0;
+    _defaultAlertRadiusMeters =
+        prefs.getDouble(_keyAlertRadius) ?? TripModel.defaultAlertRadiusMeters;
     _defaultAlertType = prefs.getInt(_keyAlertType) ?? 2;
     _alarmToneId = AlarmTone.byId(prefs.getString(_keyAlarmTone)).id;
     notifyListeners();

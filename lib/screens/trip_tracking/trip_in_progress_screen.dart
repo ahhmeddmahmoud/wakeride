@@ -28,6 +28,9 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
   bool _mapReady = false;
   bool _ending = false; // blocks a second End Trip tap
   RoadRoute? _roadRoute;
+  // Kept so the screen does not flash the empty state while a trip is being
+  // ended (the repository clears the trip a moment before we navigate away).
+  TripModel? _lastTrip;
 
   // The map follows the app theme: light map by day, dark map by night.
   bool get _dark => Theme.of(context).brightness == Brightness.dark;
@@ -257,20 +260,68 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
     return confirmed ?? false;
   }
 
+  /// Shown when this screen is opened with no trip running.
+  Widget _noTripScaffold() {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.directions_bus_outlined,
+                    size: 56, color: AppColors.primaryInk),
+                const SizedBox(height: 16),
+                Text(
+                  'No trip in progress',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkNavy,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Start a trip from Home and it will show up here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                        context, '/home', (route) => false),
+                    child: const Text('Back to Home'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tripRepo = Provider.of<TripRepository>(context);
-    final trip = tripRepo.activeTrip;
+    final trip = tripRepo.activeTrip ?? (_ending ? _lastTrip : null);
+    if (trip == null) return _noTripScaffold();
+    _lastTrip = trip;
 
-    final LatLng currentPos = tripRepo.currentPosition ??
-        trip?.startLocation ??
-        const LatLng(31.2001, 29.9187);
-    final LatLng destPos =
-        trip?.destinationLocation ?? const LatLng(31.2156, 29.9553);
+    final LatLng currentPos = tripRepo.currentPosition ?? trip.startLocation;
+    final LatLng destPos = trip.destinationLocation;
 
     final remainingMeters = tripRepo.remainingDistanceMeters;
     final speedMps = tripRepo.currentSpeedMps;
-    final totalMeters = (trip?.distanceKm ?? 0) * 1000;
+    final totalMeters = trip.distanceKm * 1000;
 
     final String distanceValue;
     final String distanceUnit;
@@ -292,15 +343,15 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
       etaMinutes = (remainingMeters / speedMps / 60).ceil();
     } else if (remainingMeters != null && totalMeters > 0) {
       etaMinutes =
-          ((trip?.durationMinutes ?? 0) * remainingMeters / totalMeters).ceil();
+          (trip.durationMinutes * remainingMeters / totalMeters).ceil();
     } else {
-      etaMinutes = trip?.durationMinutes ?? 0;
+      etaMinutes = trip.durationMinutes;
     }
 
     final speedKmh = ((speedMps ?? 0) * 3.6).round();
 
-    final transportLabel = trip?.transportMode.label;
-    final radius = trip?.alertRadiusMeters.toInt() ?? 300;
+    final transportLabel = trip.transportMode.label;
+    final radius = trip.alertRadiusMeters.toInt();
     final dark = _dark;
     final routePoints = _roadRoute?.points ?? [currentPos, destPos];
 
@@ -322,15 +373,13 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                 initialCenter: destPos,
                 initialZoom: 14.0,
                 initialCameraFit: CameraFit.coordinates(
-                  coordinates: trip == null
-                      ? [currentPos, destPos]
-                      : [trip.startLocation, destPos],
+                  coordinates: [trip.startLocation, destPos],
                   padding: const EdgeInsets.all(72),
                   maxZoom: 15,
                 ),
                 onMapReady: () {
                   _mapReady = true;
-                  if (trip != null) _fitTripMap(trip);
+                  _fitTripMap(trip);
                 },
               ),
               children: [
@@ -364,20 +413,19 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                 ),
                 MarkerLayer(
                   markers: [
-                    if (trip != null)
-                      Marker(
-                        point: trip.startLocation,
-                        width: 22,
-                        height: 22,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            border:
-                                Border.all(color: AppColors.primary, width: 4),
-                          ),
+                    Marker(
+                      point: trip.startLocation,
+                      width: 22,
+                      height: 22,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border:
+                              Border.all(color: AppColors.primary, width: 4),
                         ),
                       ),
+                    ),
                     Marker(
                       point: destPos,
                       width: 96,
@@ -388,8 +436,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                       point: currentPos,
                       width: 64,
                       height: 64,
-                      child: _busMarker(
-                          trip?.transportMode.icon ?? Icons.directions_bus),
+                      child: _busMarker(trip.transportMode.icon),
                     ),
                   ],
                 ),
@@ -546,8 +593,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '$speedKmh km/h'
-                                    '${transportLabel == null ? '' : ' · $transportLabel'}',
+                                    '$speedKmh km/h · $transportLabel',
                                     style: TextStyle(
                                       fontSize: 13,
                                       color: AppColors.secondaryText,
@@ -578,7 +624,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      trip?.destinationName ?? 'University',
+                                      trip.destinationName,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -649,7 +695,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                             // Work out what really happened before the
                             // trip data is cleared by endTrip().
                             final remaining = tripRepo.remainingDistanceMeters;
-                            final radius = trip?.alertRadiusMeters ?? 0;
+                            final radius = trip.alertRadiusMeters;
                             final arrived = tripRepo.alertTriggered ||
                                 (remaining != null && remaining <= radius);
                             await tripRepo.endTrip(arrived: arrived);

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
+import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
 import '../../data/services/alarm_service.dart';
 import '../../data/services/user_prefs_service.dart';
@@ -122,7 +123,8 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
   Widget build(BuildContext context) {
     final tripRepo = Provider.of<TripRepository>(context, listen: false);
     final trip = tripRepo.activeTrip;
-    final radius = trip?.alertRadiusMeters.toInt() ?? 300;
+    final radius =
+        (trip?.alertRadiusMeters ?? TripModel.defaultAlertRadiusMeters).toInt();
     final remaining = context
         .select<TripRepository, double?>((r) => r.remainingDistanceMeters);
     final dark = Theme.of(context).brightness == Brightness.dark;

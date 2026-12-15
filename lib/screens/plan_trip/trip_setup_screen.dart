@@ -68,7 +68,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
   );
 
   TransportMode _selectedTransportMode = TransportMode.bus;
-  double _selectedRadiusMeters = 500.0;
+  double _selectedRadiusMeters = TripModel.defaultAlertRadiusMeters;
   // 0 = Sound, 1 = Vibration, 2 = Sound + Vibration
   int _alertType = 2;
   bool get _alertSound => _alertType != 1;
@@ -224,6 +224,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
 
       final fetchedTrips = snapshot.docs
           .map((doc) => TripModel.fromFirestore(doc.id, doc.data()))
+          .whereType<TripModel>()
           .toList();
 
       if (mounted) setState(() => _userTripHistory = fetchedTrips);

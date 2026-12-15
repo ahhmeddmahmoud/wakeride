@@ -23,6 +23,11 @@ class _FakeRepo extends TripRepository {
   double? get currentSpeedMps => 10.5;
 }
 
+class _EmptyRepo extends TripRepository {
+  @override
+  TripModel? get activeTrip => null;
+}
+
 TripModel _trip(String name) => TripModel(
       id: 't1',
       title: 'Trip',
@@ -100,5 +105,30 @@ void main() {
           of: find.text(label), matching: find.byType(OutlinedButton)));
       expect(size.height, greaterThanOrEqualTo(48), reason: label);
     }
+  });
+
+  testWidgets('shows an empty state with a way home when no trip is running',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    AppColors.isDarkMode = false;
+    await tester.pumpWidget(ChangeNotifierProvider<TripRepository>.value(
+      value: _EmptyRepo(),
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        routes: {'/home': (_) => const Text('home screen')},
+        home: const TripInProgressScreen(),
+      ),
+    ));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('No trip in progress'), findsOneWidget);
+    expect(find.text('End Trip'), findsNothing);
+    expect(find.text('University'), findsNothing);
+
+    await tester.tap(find.text('Back to Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('home screen'), findsOneWidget);
   });
 }

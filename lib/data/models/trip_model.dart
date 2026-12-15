@@ -125,33 +125,44 @@ class TripModel {
     return TransportMode.bus;
   }
 
+  /// The alert radius used when a trip does not carry one.
+  static const double defaultAlertRadiusMeters = 500;
+
   /// A trip document from users/{uid}/trips. The one place that reads it, so
   /// no screen can forget a field that decides what the ETA learns from.
-  factory TripModel.fromFirestore(String docId, Map<String, dynamic> data) =>
-      TripModel(
-        id: data['id'] ?? docId,
-        title: data['title'] ?? '',
-        startLocationName: data['startLocationName'] ?? '',
-        destinationName: data['destinationName'] ?? '',
-        startLocation: LatLng(
-          (data['startLatitude'] ?? 31.2001).toDouble(),
-          (data['startLongitude'] ?? 29.9187).toDouble(),
-        ),
-        destinationLocation: LatLng(
-          (data['destLatitude'] ?? 31.2156).toDouble(),
-          (data['destLongitude'] ?? 29.9553).toDouble(),
-        ),
-        transportMode: transportModeFromValue(data['transportMode']),
-        alertRadiusMeters: (data['alertRadiusMeters'] ?? 300.0).toDouble(),
-        dateTime: (data['dateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
-        durationMinutes: data['durationMinutes'] ?? 0,
-        distanceKm: (data['distanceKm'] ?? 0.0).toDouble(),
-        isCompleted: data['isCompleted'] ?? (data['status'] == 'completed'),
-        isStarterData: data['source'] == 'starter',
-        endedEarly: data['status'] == 'ended_early',
-        startedFromGps: data['startedFromGps'] ?? true,
-        roadDistanceKm: (data['roadDistanceKm'] as num?)?.toDouble(),
-      );
+  /// Returns null when the document has no coordinates, so a trip is never
+  /// placed at a made-up location.
+  static TripModel? fromFirestore(String docId, Map<String, dynamic> data) {
+    final startLat = (data['startLatitude'] as num?)?.toDouble();
+    final startLng = (data['startLongitude'] as num?)?.toDouble();
+    final destLat = (data['destLatitude'] as num?)?.toDouble();
+    final destLng = (data['destLongitude'] as num?)?.toDouble();
+    if (startLat == null ||
+        startLng == null ||
+        destLat == null ||
+        destLng == null) {
+      return null;
+    }
+    return TripModel(
+      id: data['id'] ?? docId,
+      title: data['title'] ?? '',
+      startLocationName: data['startLocationName'] ?? '',
+      destinationName: data['destinationName'] ?? '',
+      startLocation: LatLng(startLat, startLng),
+      destinationLocation: LatLng(destLat, destLng),
+      transportMode: transportModeFromValue(data['transportMode']),
+      alertRadiusMeters: (data['alertRadiusMeters'] as num?)?.toDouble() ??
+          defaultAlertRadiusMeters,
+      dateTime: (data['dateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      durationMinutes: data['durationMinutes'] ?? 0,
+      distanceKm: (data['distanceKm'] ?? 0.0).toDouble(),
+      isCompleted: data['isCompleted'] ?? (data['status'] == 'completed'),
+      isStarterData: data['source'] == 'starter',
+      endedEarly: data['status'] == 'ended_early',
+      startedFromGps: data['startedFromGps'] ?? true,
+      roadDistanceKm: (data['roadDistanceKm'] as num?)?.toDouble(),
+    );
+  }
 
   factory TripModel.fromJson(Map<String, dynamic> json) => TripModel(
         id: json['id'],

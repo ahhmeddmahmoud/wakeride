@@ -47,4 +47,40 @@ void main() {
       1440,
     );
   });
+
+  group('fromFirestore', () {
+    final doc = <String, dynamic>{
+      'destinationName': 'Work',
+      'startLatitude': 30.0,
+      'startLongitude': 31.0,
+      'destLatitude': 30.1,
+      'destLongitude': 31.1,
+    };
+
+    test('reads the coordinates and defaults the radius to 500', () {
+      final parsed = TripModel.fromFirestore('doc-1', doc)!;
+      expect(parsed.startLocation, const LatLng(30.0, 31.0));
+      expect(parsed.destinationLocation, const LatLng(30.1, 31.1));
+      expect(parsed.alertRadiusMeters, 500);
+      expect(TripModel.defaultAlertRadiusMeters, 500);
+    });
+
+    test('keeps a stored radius, also when it is an int', () {
+      final parsed =
+          TripModel.fromFirestore('doc-1', {...doc, 'alertRadiusMeters': 200})!;
+      expect(parsed.alertRadiusMeters, 200);
+    });
+
+    test('skips a document without coordinates', () {
+      for (final key in [
+        'startLatitude',
+        'startLongitude',
+        'destLatitude',
+        'destLongitude',
+      ]) {
+        expect(TripModel.fromFirestore('doc-1', {...doc}..remove(key)), isNull,
+            reason: key);
+      }
+    });
+  });
 }
