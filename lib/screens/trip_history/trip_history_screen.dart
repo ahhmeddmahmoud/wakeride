@@ -120,7 +120,7 @@ class TripHistoryScreen extends StatelessWidget {
                       _stat(Icons.route_rounded,
                           '${distanceKm.toStringAsFixed(1)} km'),
                       _stat(Icons.schedule_rounded, '$durationMinutes min'),
-                      _stat(mode.icon, mode.label.split(' · ').first),
+                      _stat(mode.icon, mode.label),
                       if (endedEarly)
                         Container(
                           padding: const EdgeInsets.symmetric(

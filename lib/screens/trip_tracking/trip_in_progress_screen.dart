@@ -299,8 +299,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
 
     final speedKmh = ((speedMps ?? 0) * 3.6).round();
 
-    // "Microbus · ميكروباص" -> "Microbus" (one language only, like Home).
-    final transportLabel = trip?.transportMode.label.split('·').first.trim();
+    final transportLabel = trip?.transportMode.label;
     final radius = trip?.alertRadiusMeters.toInt() ?? 300;
     final dark = _dark;
     final routePoints = _roadRoute?.points ?? [currentPos, destPos];

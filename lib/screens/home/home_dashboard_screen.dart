@@ -298,7 +298,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     final rawModeLabel = data['transportModeLabel'] as String? ??
         data['transportMode'] as String? ??
         'Route';
-    // "Microbus · ميكروباص" -> "Microbus" (one language only).
+    // Older saved trips stored a bilingual label ("Microbus · <Arabic name>");
+    // keep only the part before the dot. New trips store the plain label.
     final modeLabel = rawModeLabel.split('·').first.trim();
     final mutedStyle = TextStyle(fontSize: 12, color: AppColors.secondaryText);
 

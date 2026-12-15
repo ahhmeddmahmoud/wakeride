@@ -88,7 +88,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     final rawMode = data['transportModeLabel'] as String? ??
         data['transportMode'] as String? ??
         'Route';
-    // "Microbus · ميكروباص" -> "Microbus" (one language only, like Home).
+    // Older saved trips stored a bilingual label ("Microbus · <Arabic name>");
+    // keep only the part before the dot. New trips store the plain label.
     final modeLabel = rawMode.split('·').first.trim();
 
     final nameStyle = TextStyle(

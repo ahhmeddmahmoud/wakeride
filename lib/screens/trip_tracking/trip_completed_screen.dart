@@ -164,10 +164,7 @@ class TripCompletedScreen extends StatelessWidget {
             : '$minutes minutes';
     final distanceText =
         trip != null ? '${trip.distanceKm.toStringAsFixed(1)} km' : '--';
-    // "Microbus · ميكروباص" -> "Microbus" (one language only, like the other
-    // screens).
-    final transportLabel =
-        trip?.transportMode.label.split('·').first.trim() ?? '--';
+    final transportLabel = trip?.transportMode.label ?? '--';
     final dateText = trip != null
         ? DateFormat('E, MMM d, yyyy  hh:mm a').format(trip.dateTime)
         : '';

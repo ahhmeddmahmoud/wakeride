@@ -603,7 +603,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
 
   Widget _buildTransportChip(TransportMode mode) {
     return AppChoiceChip(
-      label: mode.label.split(' · ').first,
+      label: mode.label,
       icon: mode.icon,
       selected: _selectedTransportMode == mode,
       onTap: () => setState(() => _selectedTransportMode = mode),
