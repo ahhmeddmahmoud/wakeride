@@ -145,7 +145,7 @@ class _MainTabWrapperState extends State<MainTabWrapper> {
           onTap: (index) => setState(() => _currentIndex = index),
           type: BottomNavigationBarType.fixed,
           showUnselectedLabels: true,
-          // أيقونة outline وهي مش مختارة، ومصمتة (filled) وهي مختارة
+          // Outline icon when not selected, filled when selected.
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.home_outlined),

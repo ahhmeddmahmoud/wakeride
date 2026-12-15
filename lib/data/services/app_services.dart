@@ -90,8 +90,8 @@ class NotificationService {
 
   static bool _initialized = false;
 
-  /// بتبقى true طول ما شاشة التنبيه ظاهرة (بتظبطها الشاشة نفسها)، عشان
-  /// الضغط على الإشعار ما يفتحش شاشة تانية فوقها.
+  /// True while the wake-up screen is showing (the screen sets it itself), so
+  /// tapping the notification does not open a second screen on top of it.
   static bool alertScreenOpen = false;
 
   /// The alert type of the running trip (set by TripRepository).
@@ -291,11 +291,11 @@ class EtaPredictionService {
       }
     }
 
-    // No synthetic starter curve: the old starter samples were city-speed
-    // (~20 km/h) and are already being deleted from Firestore by the
-    // profile cleanup. A cold start uses a typical average trip speed
-    // instead, then real completed trips take over above.
-    // Long trips run mostly on highways, so city speeds do not apply.
+    // No synthetic starter curve: the old starter samples (source == 'starter')
+    // were city-speed (~20 km/h) and are skipped above, although such documents
+    // may still exist in Firestore. A cold start uses a typical average trip
+    // speed instead, then real completed trips take over above. Long trips run
+    // mostly on highways, so city speeds do not apply.
     final speedKmH = distanceKm > _longTripKm
         ? 60.0
         : switch (transportMode) {
@@ -586,8 +586,9 @@ class TripRepository extends ChangeNotifier {
     unawaited(_saveActiveTrip());
     notifyListeners();
 
-    // رقيب الـ GPS: كل 15 ثانية يتأكد إن تحديثات الموقع لسه واصلة. لو عدت
-    // 60 ثانية من غير ولا تحديث نعتبر الإشارة مقطوعة (نفق، شبكة ضعيفة).
+    // GPS watchdog: every 15 seconds it checks that location updates are still
+    // arriving. If 60 seconds pass without one, the signal is treated as lost
+    // (tunnel, weak network).
     _gpsWatchdog?.cancel();
     _gpsWatchdog = Timer.periodic(const Duration(seconds: 15), (_) async {
       final trip = _activeTrip;
@@ -600,9 +601,9 @@ class TripRepository extends ChangeNotifier {
               const Duration(seconds: 30)) {
         _gpsPollInFlight = true;
         try {
-          // الرقيب بيطلب الموقع بنفسه كل 15 ثانية، مش بيستنى تحديثات الـ stream
-          // بس. كده نفرّق بين "واقف مكاني" (الـ GPS شغال بس مفيش حركة 10 متر)
-          // و"الإشارة مقطوعة" فعلاً.
+          // The watchdog requests the position itself every 15 seconds instead
+          // of only waiting for stream updates. That tells "standing still"
+          // (GPS works but no 10 m of movement) from a real signal loss.
           final pos = await LocationService.getCurrentPosition();
           if (_activeTrip == null) return;
           if (pos != null) {
@@ -611,8 +612,8 @@ class TripRepository extends ChangeNotifier {
             _noteStartFix(trip, pos);
             _currentSpeedMps =
                 pos.speed.isFinite && pos.speed > 0 ? pos.speed : 0.0;
-            // لو واقف جوه الـ radius (بعد الـ snooze مثلاً) الـ stream مش
-            // هيبعت تحديث، فالرقيب هو اللي يفحص ويرنّ.
+            // Inside the radius (for example after a snooze) the stream sends
+            // no update, so the watchdog is the one that checks and rings.
             _checkAlert(pos);
           }
         } finally {
@@ -627,9 +628,10 @@ class TripRepository extends ChangeNotifier {
         notifyListeners();
       }
 
-      // الخطة الاحتياطية: لما الإشارة مقطوعة، نحسب الوقت الباقي من تقدير
-      // الرحلة، ونحوّل مسافة التنبيه (بالمتر) لثواني بمتوسط سرعة الرحلة.
-      // لو الوقت الباقي قل عن كده، نشغّل نفس المنبه العادي.
+      // Fallback when the signal is lost: work out the remaining time from the
+      // trip estimate, converting the alert distance (meters) to seconds at the
+      // trip's average speed. Below that remaining time, ring the same normal
+      // alarm.
       if (lost && !_hasAlertedForActiveTrip) {
         final snoozed = _alertSnoozedUntil != null &&
             DateTime.now().isBefore(_alertSnoozedUntil!);
@@ -666,7 +668,7 @@ class TripRepository extends ChangeNotifier {
         }
       }
 
-      // نفس الفحص بيتنادى من الرقيب كمان (شوف _checkAlert).
+      // The watchdog calls the same check (see _checkAlert).
       _checkAlert(pos);
       notifyListeners();
     }, onError: (Object error) {
@@ -691,10 +693,11 @@ class TripRepository extends ChangeNotifier {
     unawaited(_saveActiveTrip());
   }
 
-  /// بيفحص موقع جديد: يوصّله لخدمة التنبيه، ولو دخل الـ radius يشغّل المنبّه
-  /// مرة واحدة. بيتنادى من الـ stream ومن الرقيب. الرقيب مهم لأن الـ stream
-  /// مابيبعتش تحديث إلا لو اتحركت 10 متر، فلو وقفت جوه الـ radius بعد الـ
-  /// snooze مكانش هيرن تاني.
+  /// Checks a new position: passes it to the alert service and, once inside the
+  /// radius, rings the alarm a single time. Called from the stream and from the
+  /// watchdog. The watchdog matters because the stream only sends an update
+  /// after 10 m of movement, so standing inside the radius after a snooze would
+  /// never ring again.
   void _checkAlert(Position pos) {
     final trip = _activeTrip;
     if (trip == null) return;
@@ -730,19 +733,22 @@ class TripRepository extends ChangeNotifier {
         DateTime.now().isBefore(_alertSnoozedUntil!);
     if (snoozed) return;
 
-    // نصف القطر الفعلي بيكبر مع السرعة (شوف GeofenceService.effectiveRadius)
-    // عشان المواصلات السريعة ما تعدّيش من الدايرة بين قراءتين.
+    // The effective radius grows with speed (see
+    // GeofenceService.effectiveRadius) so fast vehicles do not skip past the
+    // circle between two readings.
     final radius = GeofenceService.effectiveRadius(
         trip.alertRadiusMeters, pos.speed);
 
-    // قراءة دقتها أسوأ من نصف القطر ملهاش معنى (مباني، أنفاق...)،
-    // نستنى قراءة أدق بدل ما نرن بالغلط. نفس الفلتر في GeofenceService.
+    // A reading less accurate than the radius is meaningless (buildings,
+    // tunnels...), so wait for a better one instead of ringing by mistake. Same
+    // filter as in GeofenceService.
     if (pos.accuracy > radius) return;
 
-    // الإشعار بيطلع من GeofenceService.
+    // The notification is posted by GeofenceService.
     GeofenceService.instance.handlePosition(pos);
 
-    // هنا بنشغّل الصوت والاهتزاز مرة واحدة ونرفع العلم اللي بيفتح شاشة التنبيه.
+    // Here we start sound and vibration once and raise the flag that opens the
+    // wake-up screen.
     if (distanceInMeters <= radius && !_hasAlertedForActiveTrip) {
       _alertTriggered = true;
       _hasAlertedForActiveTrip = true;
@@ -765,7 +771,8 @@ class TripRepository extends ChangeNotifier {
     // The user is awake: drop any pending snooze.
     _snoozeTimer?.cancel();
     _alertSnoozedUntil = null;
-    // نشيل إشعار التنبيه (ongoing) عشان ما يفضلش عالق بعد ما المستخدم صحي.
+    // Remove the ongoing alert notification so it does not stay stuck after the
+    // user is awake.
     unawaited(NotificationService.cancel(1));
     notifyListeners();
   }

@@ -47,14 +47,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // 1. إنشاء الحساب في Firebase Auth
       UserCredential userCredential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
 
-      // 2. تحديث الاسم في ملف الشخصية في Firebase Auth
       await userCredential.user?.updateDisplayName(_nameController.text.trim());
 
       // Verification is not required to use the app, so a failure is ignored.
@@ -64,7 +62,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
         debugPrint('Verification email failed: $e');
       }
 
-      // 3. حفظ بيانات المستخدم الإضافية في Cloud Firestore
       if (userCredential.user != null) {
         await FirebaseFirestore.instance
             .collection('users')
@@ -86,7 +83,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ),
       );
 
-      // 4. الانتقال للشاشة الرئيسية
       Navigator.pushReplacementNamed(context, '/home');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
@@ -144,7 +140,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   key: _formKey,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
-                    // فوق: المحتوى، تحت: الزرار ورابط Log In في آخر الشاشة
+                    // Content on top, button and Log In link at the bottom.
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

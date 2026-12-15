@@ -149,7 +149,7 @@ class _PersonalInfoScreenState extends State<PersonalInfoScreen> {
                               ),
                               const SizedBox(height: 20),
                               const AppLabel('Email'),
-                              // الإيميل للعرض بس (مش بيتعدّل من هنا)
+                              // The email is display-only (not editable here).
                               Container(
                                 width: double.infinity,
                                 padding: const EdgeInsets.symmetric(

@@ -298,7 +298,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     final rawModeLabel = data['transportModeLabel'] as String? ??
         data['transportMode'] as String? ??
         'Route';
-    // "Microbus · ميكروباص" → "Microbus" (لغة واحدة بس)
+    // "Microbus · ميكروباص" -> "Microbus" (one language only).
     final modeLabel = rawModeLabel.split('·').first.trim();
     final mutedStyle = TextStyle(fontSize: 12, color: AppColors.secondaryText);
 
@@ -319,7 +319,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // الاسم لوحده في سطر، عشان اتجاه النص العربي ما يتلخبطش
+                // Name on its own line so the Arabic text direction does not
+                // get mixed up.
                 Text(
                   destination,
                   maxLines: 1,

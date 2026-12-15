@@ -69,7 +69,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
 
   TransportMode _selectedTransportMode = TransportMode.bus;
   double _selectedRadiusMeters = 500.0;
-  // 0 = Sound, 1 = Vibration, 2 = Sound + Vibration (mockup screen 4)
+  // 0 = Sound, 1 = Vibration, 2 = Sound + Vibration
   int _alertType = 2;
   bool get _alertSound => _alertType != 1;
   bool get _alertVibration => _alertType != 0;
@@ -528,7 +528,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
             'Location permission is required to start trip tracking.');
       }
 
-      // نبدأ مراقبة الاقتراب من المحطة
+      // Start watching for the approach to the stop.
       unawaited(GeofenceService.instance.start(
         lat: widget.destinationLocation.latitude,
         lng: widget.destinationLocation.longitude,
@@ -545,8 +545,9 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         (route) => route.settings.name == '/home',
       );
     } catch (_) {
-      // لو الرحلة اتسجلت في Firestore بس التتبع ما بدأش، نمسحها عشان ما تفضلش
-      // "in_progress" للأبد (وتبان في الإحصائيات بالغلط).
+      // If the trip was saved in Firestore but tracking did not start, delete
+      // it so it does not stay "in_progress" forever (and wrongly show up in
+      // the stats).
       if (currentUser != null) {
         try {
           unawaited(FirebaseFirestore.instance
@@ -676,7 +677,8 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     final canStart = !_isSaving;
 
     return Scaffold(
-      // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
+      // Plain white in light mode (like the other screens), the theme
+      // background in dark mode.
       backgroundColor:
           AppColors.isDarkMode ? AppColors.background : Colors.white,
       body: SafeArea(
@@ -689,7 +691,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header
                     AppBackHeader(
                       title: 'Trip Setup',
                       trailing: IconButton(
@@ -710,7 +711,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Start card
                     Text('Start',
                         style: TextStyle(
                             fontSize: 14,
@@ -770,7 +770,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Destination card
                     Text('Destination',
                         style: TextStyle(
                             fontSize: 14,
@@ -828,7 +827,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Transport type
                     Text('Transport Type',
                         style: TextStyle(
                             fontSize: 14,
@@ -845,7 +843,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Alert distance
                     Text('Alert Distance',
                         style: TextStyle(
                             fontSize: 14,
@@ -879,7 +876,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Alert type
                     Text('Alert Type',
                         style: TextStyle(
                             fontSize: 14,
@@ -909,7 +905,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Trip estimate
                     if (startLocation != null)
                       Container(
                         padding: const EdgeInsets.all(14),
@@ -949,7 +944,6 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
               ),
             ),
 
-            // Start button
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: ElevatedButton(

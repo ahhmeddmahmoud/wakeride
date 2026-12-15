@@ -36,7 +36,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
   Color get _innerCardColor =>
       _dark ? AppColors.darkBackground : AppColors.lightSurface;
 
-  /// The stop and the alarm "rings" are coral in both themes (see the mockup).
+  /// The stop and the alarm "rings" are coral in both themes.
   static const Color _coral = AppColors.darkAlert;
 
   @override
@@ -268,7 +268,6 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
     final LatLng destPos =
         trip?.destinationLocation ?? const LatLng(31.2156, 29.9553);
 
-    // Live stats
     final remainingMeters = tripRepo.remainingDistanceMeters;
     final speedMps = tripRepo.currentSpeedMps;
     final totalMeters = (trip?.distanceKm ?? 0) * 1000;
@@ -300,7 +299,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
 
     final speedKmh = ((speedMps ?? 0) * 3.6).round();
 
-    // "Microbus · ميكروباص" → "Microbus" (لغة واحدة، زي شاشة الـ Home)
+    // "Microbus · ميكروباص" -> "Microbus" (one language only, like Home).
     final transportLabel = trip?.transportMode.label.split('·').first.trim();
     final radius = trip?.alertRadiusMeters.toInt() ?? 300;
     final dark = _dark;
@@ -454,7 +453,6 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
               ),
             ),
 
-            // Bottom sheet
             Positioned(
               left: 0,
               right: 0,

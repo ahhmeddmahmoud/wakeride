@@ -232,7 +232,6 @@ class TripDetailsScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
               child: AppBackHeader(
@@ -273,7 +272,6 @@ class TripDetailsScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                 child: Column(
                   children: [
-                    // Map with start/end pins
                     if (hasCoords)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(16),

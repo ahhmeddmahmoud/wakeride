@@ -26,8 +26,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // finishing a trip until the app was restarted.
   Stream<QuerySnapshot<Map<String, dynamic>>>? _tripsStream;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _savedStream;
-  // بنحتفظ بالـ future هنا بدل ما نعمله جوه build، وإلا كل rebuild (زي تبديل
-  // الدارك مود) كان بيعمل fetch جديد ويظهر spinner.
+  // Keep the future here instead of creating it inside build, otherwise every
+  // rebuild (such as toggling dark mode) would fetch again and show a spinner.
   late Future<DocumentSnapshot<Map<String, dynamic>>> _userFuture;
 
   @override
@@ -121,7 +121,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _handleLogout(BuildContext context) async {
-    // نقفل أي رحلة شغالة قبل تسجيل الخروج عشان التتبع والإشعارات تقف.
+    // End any running trip before logging out so tracking and notifications
+    // stop.
     try {
       // Logging out is not arriving: keep it as "ended early" so it is
       // not counted as a finished trip or used to learn trip times.
@@ -129,8 +130,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .endTrip(arrived: false);
     } catch (_) {}
     await GeofenceService.instance.stop();
-    // نخرج من حساب جوجل كمان، وإلا "Continue with Google" هيدخل بنفس الحساب
-    // من غير ما يسيب المستخدم يختار حساب تاني.
+    // Also sign out of Google, otherwise "Continue with Google" would sign in
+    // with the same account without letting the user pick another.
     try {
       await GoogleSignIn().signOut();
     } catch (_) {}
@@ -337,7 +338,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // watch مرة واحدة: بيعمل rebuild لما الدارك مود يتبدّل
+    // Single watch: rebuilds when dark mode is toggled.
     final themeController = context.watch<ThemeController>();
     final user = FirebaseAuth.instance.currentUser;
     final emailVerified = user?.emailVerified ?? false;

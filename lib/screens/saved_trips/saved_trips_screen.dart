@@ -55,7 +55,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
         .doc(user.uid)
         .collection('savedTrips')
         .doc(doc.id);
-    // نسخة احتياطية عشان "Undo" يرجّع الرحلة لو اتمسحت بالغلط.
+    // Backup so "Undo" can restore the trip if it was removed by mistake.
     final backup = Map<String, dynamic>.from(doc.data());
     try {
       await ref.delete();
@@ -88,7 +88,7 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
     final rawMode = data['transportModeLabel'] as String? ??
         data['transportMode'] as String? ??
         'Route';
-    // "Microbus · ميكروباص" → "Microbus" (لغة واحدة، زي الهوم)
+    // "Microbus · ميكروباص" -> "Microbus" (one language only, like Home).
     final modeLabel = rawMode.split('·').first.trim();
 
     final nameStyle = TextStyle(
@@ -120,7 +120,8 @@ class _SavedTripsScreenState extends State<SavedTripsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // الوجهة في سطر لوحدها، عشان اتجاه النص العربي ما يتلخبطش
+                    // Destination on its own line so the Arabic text direction
+                    // does not get mixed up.
                     Text(
                       destination,
                       maxLines: 1,

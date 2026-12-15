@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'app_services.dart';
 import 'package:geolocator/geolocator.dart';
 
-/// مفتاح التنقل العام — بنستخدمه عشان نفتح شاشة التنبيه من الإشعار.
+/// Global navigator key, used to open the wake-up screen from the notification.
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
-/// بيقرا موقعك وانت ماشي، ولما تقرب من المحطة بيطلع تنبيه بصوت ويفتح شاشة التنبيه.
+/// Reads your position while you ride and, when you get close to the stop,
+/// posts an alert with sound and opens the wake-up screen.
 class GeofenceService {
   GeofenceService._();
   static final GeofenceService instance = GeofenceService._();
@@ -43,7 +44,7 @@ class GeofenceService {
     return permission != LocationPermission.denied;
   }
 
-  /// يبدأ المتابعة. بيرجع false لو الإذن مرفوض.
+  /// Starts tracking. Returns false if location permission is denied.
   Future<bool> start({
     required double lat,
     required double lng,
@@ -76,8 +77,9 @@ class GeofenceService {
       return true;
     }
 
-    // آخر موقع معروف: بيخلّي التنبيه يشتغل على طول من غير ما نستنى GPS.
-    // بس بنتجاهله لو أقدم من دقيقة (موقع قديم ممكن يطلع تنبيه غلط).
+    // Last known position: lets the alert work right away without waiting for
+    // GPS, but it is ignored if older than a minute (a stale position could
+    // raise a false alert).
     final last = await Geolocator.getLastKnownPosition();
     if (last != null) {
       final age = DateTime.now().difference(last.timestamp);
@@ -91,23 +93,25 @@ class GeofenceService {
     return true;
   }
 
-  /// الـ GPS بيقرا الموقع كل ~10 ثواني، فلو المواصلة سريعة ممكن تعدّي من جنب
-  /// دايرة صغيرة من غير ما أي قراءة تقع جواها. عشان كده نصف القطر الفعلي
-  /// بيكبر مع السرعة (سرعة × 20 ثانية، بحد أقصى 1000 متر). عند الوقوف أو
-  /// السرعة البطيئة بيفضل نصف القطر اللي المستخدم اختاره زي ما هو.
+  /// GPS reads the position about every 10 seconds, so a fast vehicle can pass
+  /// a small circle without any reading falling inside it. That is why the
+  /// effective radius grows with speed (speed x 20 seconds, capped at 1000 m).
+  /// When standing or slow, the radius the user picked is kept as is.
   static double effectiveRadius(double baseRadius, double speedMps) {
     final speed = speedMps.isFinite && speedMps > 0 ? speedMps : 0.0;
     final lookahead = math.min(speed * 20.0, 1000.0);
     return math.max(baseRadius, lookahead);
   }
 
-  /// بيناديها TripRepository مع كل تحديث موقع (من الـ foreground service).
-  /// كده التنبيه شغال حتى والشاشة مقفولة، من غير ستريم تاني.
+  /// Called by TripRepository on every location update (from the foreground
+  /// service), so the alert works even with the screen off, without a second
+  /// stream.
   void handlePosition(Position pos) {
     if (!_tracking || _alerted) return;
 
-    // قراءة GPS دقتها أسوأ من نصف قطر التنبيه ملهاش معنى (مباني، أنفاق...)،
-    // فبنتجاهلها ونستنى قراءة أدق بدل ما نطلع تنبيه غلط.
+    // A GPS reading less accurate than the alert radius is meaningless
+    // (buildings, tunnels...), so ignore it and wait for a better one instead
+    // of raising a false alert.
     final radius = effectiveRadius(_radius, pos.speed);
     if (pos.accuracy > radius) {
       debugPrint('Geofence: ignoring a low-accuracy reading '
@@ -146,14 +150,15 @@ class GeofenceService {
         payload: 'wakeup',
       );
     } catch (e) {
-      // لو الإشعار فشل، منسيبش _alerted = true وإلا التنبيه مش هيطلع تاني.
-      // هنحاول مع قراءة الموقع الجاية (لو لسه الرحلة شغالة).
+      // If the notification fails, do not leave _alerted = true or the alert
+      // would never fire again. We retry on the next position reading (if the
+      // trip is still running).
       debugPrint('Geofence: failed to show the wake alert: $e');
       if (_tracking) _alerted = false;
     }
   }
 
-  /// مسافة بين نقطتين بالمتر (Haversine).
+  /// Distance between two points in meters (Haversine).
   static double distanceMeters(
     double lat1,
     double lon1,

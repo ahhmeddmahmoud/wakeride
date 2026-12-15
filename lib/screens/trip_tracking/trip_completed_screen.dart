@@ -164,14 +164,16 @@ class TripCompletedScreen extends StatelessWidget {
             : '$minutes minutes';
     final distanceText =
         trip != null ? '${trip.distanceKm.toStringAsFixed(1)} km' : '--';
-    // "Microbus · ميكروباص" → "Microbus" (لغة واحدة، زي باقي الشاشات)
+    // "Microbus · ميكروباص" -> "Microbus" (one language only, like the other
+    // screens).
     final transportLabel =
         trip?.transportMode.label.split('·').first.trim() ?? '--';
     final dateText = trip != null
         ? DateFormat('E, MMM d, yyyy  hh:mm a').format(trip.dateTime)
         : '';
 
-    // زرار الرجوع بياخدك للهوم، مش لشاشات اختيار الوجهة اللي كانت قبل الرحلة.
+    // The back button goes Home, not to the destination screens that came
+    // before the trip.
     final stats = Column(
       children: [
         _statTile(Icons.schedule_rounded, 'Trip Duration', durationText),

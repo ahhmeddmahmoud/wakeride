@@ -22,7 +22,7 @@ class _SplashScreenState extends State<SplashScreen> {
     _checkLogin();
   }
 
-  // لو فيه مستخدم مسجل بالفعل، نروح على الهوم على طول
+  // If a user is already signed in, go straight to Home.
   Future<void> _checkLogin() async {
     await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;

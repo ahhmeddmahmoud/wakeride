@@ -18,7 +18,7 @@ class SmartWakeUpAlertScreen extends StatefulWidget {
 }
 
 class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
-  // يمنع الضغط المزدوج على الأزرار أثناء تنفيذ العملية
+  // Prevents double taps on the buttons while an action runs.
   bool _busy = false;
 
   @override
@@ -39,9 +39,10 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
     // Respect the alert type chosen in Trip Setup (also covers Test Alert,
     // where the geofence never fired).
     // Trip alert type AND the master switches in Notification Settings.
-    // TripRepository ممكن يكون شغّل المنبّه قبل ما الشاشة تفتح (من غير ما
-    // يراعي مفاتيح الإعدادات)، فنوقّفه الأول ونشغّله بالقيم الصح بدل ما
-    // يتكرر أو يفضل شغال رغم إن المستخدم قافل الصوت من الإعدادات.
+    // TripRepository may have started the alarm before this screen opened
+    // (without honoring the settings switches), so stop it first and start it
+    // with the right values, instead of letting it double up or keep playing
+    // when the user turned sound off in settings.
     AlarmService.stopAlarm().then((_) => AlarmService.startAlarm(
           sound: (trip?.alertSound ?? true) && prefs.notifSoundEnabled,
           vibration:
@@ -75,7 +76,7 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
   Future<void> _snooze(BuildContext context, TripRepository tripRepo) async {
     if (_busy) return;
     _busy = true;
-    // نمسك الـ messenger والـ navigator قبل أي await
+    // Grab the messenger and navigator before any await.
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     try {
@@ -151,7 +152,7 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
           systemNavigationBarIconBrightness: Brightness.dark,
         ),
         child: Scaffold(
-          // This screen is always a bright "morning" page (see the mockup).
+          // This screen is always a bright "morning" page.
           backgroundColor: Colors.white,
           body: LayoutBuilder(
             builder: (context, constraints) {
@@ -198,8 +199,9 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              // اسم الوجهة لوحده، عشان الاسم العربي
-                              // ما يلخبطش اتجاه الجملة الإنجليزي
+                              // Destination name on its own line so an Arabic
+                              // name does not mix up the direction of the
+                              // English sentence.
                               Text(
                                 trip?.destinationName ?? 'Your destination',
                                 maxLines: 3,
@@ -215,7 +217,7 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
                           ),
                         ),
                         const Spacer(),
-                        // الأزرار مثبتة في آخر الشاشة جنب الإبهام
+                        // Buttons pinned to the bottom, within thumb reach.
                         SafeArea(
                           top: false,
                           child: Padding(

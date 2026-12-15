@@ -77,7 +77,6 @@ class TripInsightsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     context.watch<ThemeController>(); // rebuild on dark mode toggle
     final user = FirebaseAuth.instance.currentUser;
-    // أبيض نقي في الوضع الفاتح (زي باقي الشاشات)، ومن الـ theme في الداكن
     final pageBackground = AppColors.background;
 
     if (user == null) {
@@ -126,9 +125,9 @@ class TripInsightsScreen extends StatelessWidget {
                     return const Center(child: CircularProgressIndicator());
                   }
 
-                  // الأرقام بتعدّ الرحلات اللي وصلت فعلاً بس. الرحلة اللي
-                  // اتنهت بدري ليها عدّاد لوحدها، وبيانات الـ starter
-                  // والرحلات اللي لسه شغالة ما بتتحسبش.
+                  // The numbers count only trips that actually arrived. A trip
+                  // that ended early has its own counter, and starter data and
+                  // trips still in progress are not counted.
                   var completedTrips = 0;
                   var endedEarlyTrips = 0;
                   var totalKm = 0.0;

@@ -104,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final googleUser = await GoogleSignIn().signIn();
       if (googleUser == null) {
-        // المستخدم لغى الاختيار
+        // The user canceled the account picker.
         return;
       }
       final googleAuth = await googleUser.authentication;
@@ -115,7 +115,8 @@ class _LoginScreenState extends State<LoginScreen> {
       final userCredential =
           await FirebaseAuth.instance.signInWithCredential(credential);
 
-      // لو دي أول مرة يدخل بجوجل، نعمله دوكيومنت في Firestore زي التسجيل العادي
+      // First Google sign-in: create the Firestore user document, same as a
+      // normal sign-up.
       final user = userCredential.user;
       if (user != null) {
         final userDoc =
@@ -163,7 +164,6 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // 1. تسجيل الدخول عبر Firebase Auth
       await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text,
@@ -178,7 +178,6 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
 
-      // 2. الانتقال للشاشة الرئيسية
       Navigator.pushReplacementNamed(context, '/home');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
