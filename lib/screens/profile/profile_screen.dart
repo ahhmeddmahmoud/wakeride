@@ -12,6 +12,7 @@ import 'default_alert_preferences_screen.dart';
 import 'help_support_screen.dart';
 import '../../data/services/trip_repository.dart';
 import '../../data/services/geofence_service.dart';
+import '../../data/services/user_prefs_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -130,6 +131,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           .endTrip(arrived: false);
     } catch (_) {}
     await GeofenceService.instance.stop();
+    // The notification log lives on the phone, so the next account would
+    // otherwise see this one's trips.
+    try {
+      await UserPrefsService.clearLog();
+    } catch (_) {}
     // Also sign out of Google, otherwise "Continue with Google" would sign in
     // with the same account without letting the user pick another.
     try {
