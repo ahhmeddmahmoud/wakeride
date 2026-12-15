@@ -14,19 +14,30 @@ import 'user_prefs_service.dart';
 import 'alarm_rules.dart';
 import 'geofence_service.dart';
 
-class LocationService {
-  static Future<bool> checkPermissions() async {
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return false;
+/// Why location can or cannot be used right now.
+enum LocationAccess { ready, serviceOff, denied }
 
-    LocationPermission permission = await Geolocator.checkPermission();
+class LocationService {
+  /// The one location permission check. Asks for permission when it has not
+  /// been decided yet. Callers that show a message use this to tell a switched
+  /// off Location apart from a refused permission.
+  static Future<LocationAccess> requestAccess() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      return LocationAccess.serviceOff;
+    }
+    var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return false;
     }
-    if (permission == LocationPermission.deniedForever) return false;
-    return true;
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return LocationAccess.denied;
+    }
+    return LocationAccess.ready;
   }
+
+  static Future<bool> checkPermissions() async =>
+      await requestAccess() == LocationAccess.ready;
 
   static Future<void> openSettings() async {
     if (!await Geolocator.isLocationServiceEnabled()) {

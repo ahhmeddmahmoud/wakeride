@@ -4,6 +4,23 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+/// Strips a leading Open Location Code (Plus Code), e.g. "WPMP+6VJ", from a
+/// reverse-geocoded place name and returns the readable remainder. Returns an
+/// empty string when the text was only a Plus Code.
+String dropPlusCode(String text) {
+  final trimmed = text.trim();
+  final match =
+      RegExp(r'^[A-Z0-9]{2,8}\+[A-Z0-9]{2,6}\s*[،,]?\s*').firstMatch(trimmed);
+  final withoutCode =
+      match == null ? trimmed : trimmed.substring(match.end).trim();
+  // A house number of 0 is a placeholder for "no number", not part of the
+  // name, so drop it ("0 عزبه السعادات" -> "عزبه السعادات").
+  return withoutCode
+      .split(RegExp(r'\s+'))
+      .where((word) => word != '0' && word != '٠')
+      .join(' ');
+}
+
 /// Result of a Geoapify autocomplete request.
 ///
 /// [predictions] is set on success. On a failure with a known HTTP status,

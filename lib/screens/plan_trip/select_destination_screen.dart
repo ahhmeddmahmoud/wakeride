@@ -11,24 +11,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
+import '../../data/services/app_services.dart';
 import '../../data/services/geocoding_service.dart';
 import 'trip_setup_screen.dart';
-
-/// Strips a leading Open Location Code (Plus Code), e.g. "WPMP+6VJ", from a
-/// reverse-geocoded place name. Returns an empty string for a bare Plus Code.
-String _dropPlusCode(String text) {
-  final trimmed = text.trim();
-  final match =
-      RegExp(r'^[A-Z0-9]{2,8}\+[A-Z0-9]{2,6}\s*[،,]?\s*').firstMatch(trimmed);
-  final withoutCode =
-      match == null ? trimmed : trimmed.substring(match.end).trim();
-  // A house number of 0 is a placeholder for "no number", not part of the
-  // name, so drop it ("0 عزبه السعادات" -> "عزبه السعادات").
-  return withoutCode
-      .split(RegExp(r'\s+'))
-      .where((word) => word != '0' && word != '٠')
-      .join(' ');
-}
 
 class SelectDestinationScreen extends StatefulWidget {
   const SelectDestinationScreen(
@@ -92,18 +77,15 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
     if (_locating) return;
     setState(() => _locating = true);
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        _showLocationMessage('Turn on Location to see where you are.');
-        return;
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        _showLocationMessage('Allow WakeRide to use your location.');
-        return;
+      switch (await LocationService.requestAccess()) {
+        case LocationAccess.serviceOff:
+          _showLocationMessage('Turn on Location to see where you are.');
+          return;
+        case LocationAccess.denied:
+          _showLocationMessage('Allow WakeRide to use your location.');
+          return;
+        case LocationAccess.ready:
+          break;
       }
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
@@ -406,7 +388,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
           properties['name'] as String?,
           properties['address_line1'] as String?,
           properties['formatted'] as String?,
-        ].whereType<String>().map(_dropPlusCode).firstWhere(
+        ].whereType<String>().map(dropPlusCode).firstWhere(
               (part) => part.isNotEmpty,
               orElse: () => '',
             );
@@ -428,7 +410,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
             properties['city'] as String?,
           ]
               .whereType<String>()
-              .map(_dropPlusCode)
+              .map(dropPlusCode)
               .where((part) => part.isNotEmpty)
               .toSet()
               .take(2)
@@ -448,7 +430,7 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
           final mark = placemarks.first;
           found = [mark.name, mark.subLocality, mark.locality]
               .whereType<String>()
-              .map(_dropPlusCode)
+              .map(dropPlusCode)
               .where((part) => part.isNotEmpty)
               .toSet()
               .take(2)

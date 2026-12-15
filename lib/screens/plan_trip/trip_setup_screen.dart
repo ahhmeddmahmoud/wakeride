@@ -17,23 +17,6 @@ import '../../data/services/routing_service.dart';
 import '../../data/services/user_prefs_service.dart';
 import 'select_destination_screen.dart';
 
-/// Strips a leading Open Location Code (Plus Code), e.g. "WPMP+6VJ",
-/// from a reverse-geocoded place name and returns the readable remainder.
-/// Returns an empty string when the text was only a Plus Code.
-String _dropPlusCode(String text) {
-  final trimmed = text.trim();
-  final match =
-      RegExp(r'^[A-Z0-9]{2,8}\+[A-Z0-9]{2,6}\s*[،,]?\s*').firstMatch(trimmed);
-  final withoutCode =
-      match == null ? trimmed : trimmed.substring(match.end).trim();
-  // A house number of 0 is a placeholder for "no number", not part of the
-  // name, so drop it ("0 عزبه السعادات" -> "عزبه السعادات").
-  return withoutCode
-      .split(RegExp(r'\s+'))
-      .where((word) => word != '0' && word != '٠')
-      .join(' ');
-}
-
 class TripSetupScreen extends StatefulWidget {
   const TripSetupScreen({
     super.key,
@@ -107,7 +90,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       } else {
         // A saved trip can carry a stored Plus Code as its start name;
         // show the readable part, and re-lookup when none remains.
-        final pinnedName = _dropPlusCode(widget.initialStartName!);
+        final pinnedName = dropPlusCode(widget.initialStartName!);
         _startName = pinnedName.isNotEmpty ? pinnedName : 'Saved start point';
         if (pinnedName.isEmpty) {
           unawaited(_lookupStartName());
@@ -129,7 +112,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       ),
     );
     if (!mounted || result == null) return;
-    final pickedName = _dropPlusCode(result['name'] as String? ?? '');
+    final pickedName = dropPlusCode(result['name'] as String? ?? '');
     setState(() {
       _startName = pickedName.isNotEmpty ? pickedName : 'Selected place';
       _startLocation = LatLng(
@@ -165,7 +148,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
         properties['name'] as String?,
         properties['address_line1'] as String?,
         properties['formatted'] as String?,
-      ].whereType<String>().map(_dropPlusCode).firstWhere(
+      ].whereType<String>().map(dropPlusCode).firstWhere(
             (part) => part.isNotEmpty,
             orElse: () => '',
           );
@@ -189,7 +172,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
           mark.locality,
         ]
             .whereType<String>()
-            .map(_dropPlusCode)
+            .map(dropPlusCode)
             .where((part) => part.isNotEmpty)
             .toSet()
             .take(2)
@@ -205,7 +188,7 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     // Last resort: never leave a bare Plus Code as the start name.
     if (mounted &&
         _startName.trim().isNotEmpty &&
-        _dropPlusCode(_startName).isEmpty) {
+        dropPlusCode(_startName).isEmpty) {
       setState(() => _startName =
           _hasCustomStart ? 'Saved start point' : 'Current Location');
     }

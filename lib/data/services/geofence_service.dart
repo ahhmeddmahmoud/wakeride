@@ -34,16 +34,6 @@ class GeofenceService {
     _ready = true;
   }
 
-  Future<bool> ensureLocationPermission() async {
-    if (!await Geolocator.isLocationServiceEnabled()) return false;
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.deniedForever) return false;
-    return permission != LocationPermission.denied;
-  }
-
   /// Starts tracking. Returns false if location permission is denied.
   Future<bool> start({
     required double lat,
@@ -54,7 +44,7 @@ class GeofenceService {
     double? startLng,
   }) async {
     await init();
-    final allowed = await ensureLocationPermission();
+    final allowed = await LocationService.checkPermissions();
     if (!allowed) return false;
 
     _destLat = lat;
