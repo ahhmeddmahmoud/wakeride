@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:wakeride/main.dart';
-import 'package:wakeride/data/services/app_services.dart';
+import 'package:wakeride/data/services/trip_repository.dart';
 import 'package:wakeride/core/theme/theme_controller.dart';
 
 void main() {

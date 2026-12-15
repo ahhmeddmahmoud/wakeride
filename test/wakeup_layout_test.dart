@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakeride/core/theme/app_colors.dart';
 import 'package:wakeride/core/theme/app_theme.dart';
 import 'package:wakeride/data/models/trip_model.dart';
-import 'package:wakeride/data/services/app_services.dart';
+import 'package:wakeride/data/services/trip_repository.dart';
 import 'package:wakeride/data/services/user_prefs_service.dart';
 import 'package:wakeride/screens/wakeup_alert/smart_wakeup_alert_screen.dart';
 

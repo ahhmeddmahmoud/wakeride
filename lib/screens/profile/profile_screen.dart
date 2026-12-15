@@ -10,7 +10,7 @@ import 'personal_info_screen.dart';
 import 'notification_settings_screen.dart';
 import 'default_alert_preferences_screen.dart';
 import 'help_support_screen.dart';
-import '../../data/services/app_services.dart';
+import '../../data/services/trip_repository.dart';
 import '../../data/services/geofence_service.dart';
 
 class ProfileScreen extends StatefulWidget {

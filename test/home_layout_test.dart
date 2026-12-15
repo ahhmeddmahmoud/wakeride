@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:wakeride/core/theme/app_theme.dart';
 import 'package:wakeride/core/theme/theme_controller.dart';
-import 'package:wakeride/data/services/app_services.dart';
+import 'package:wakeride/data/services/trip_repository.dart';
 import 'package:wakeride/screens/home/home_dashboard_screen.dart';
 
 void main() {

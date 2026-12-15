@@ -8,7 +8,7 @@ import '../../core/theme/theme_controller.dart';
 import '../saved_trips/play_saved_trip.dart';
 import '../plan_trip/select_destination_screen.dart';
 import '../../data/models/trip_model.dart';
-import '../../data/services/app_services.dart';
+import '../../data/services/trip_repository.dart';
 import '../../data/services/user_prefs_service.dart';
 import '../notifications/notifications_screen.dart';
 import '../widgets/cached_stream_builder.dart';

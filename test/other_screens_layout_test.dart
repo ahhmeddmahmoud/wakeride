@@ -14,7 +14,7 @@ import 'package:wakeride/core/theme/app_colors.dart';
 import 'package:wakeride/core/theme/app_theme.dart';
 import 'package:wakeride/core/theme/theme_controller.dart';
 import 'package:wakeride/data/models/trip_model.dart';
-import 'package:wakeride/data/services/app_services.dart';
+import 'package:wakeride/data/services/trip_repository.dart';
 import 'package:wakeride/data/services/user_prefs_service.dart';
 import 'package:wakeride/screens/auth/signup_screen.dart';
 import 'package:wakeride/screens/notifications/notifications_screen.dart';

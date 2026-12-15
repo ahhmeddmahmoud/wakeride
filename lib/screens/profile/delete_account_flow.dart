@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/services/account_service.dart';
-import '../../data/services/app_services.dart';
+import '../../data/services/trip_repository.dart';
 import '../../data/services/user_prefs_service.dart';
 
 /// Warns the rider, checks it is really them, then deletes the account.

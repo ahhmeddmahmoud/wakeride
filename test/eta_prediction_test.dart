@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:wakeride/data/models/trip_model.dart';
-import 'package:wakeride/data/services/app_services.dart';
+import 'package:wakeride/data/services/eta_prediction_service.dart';
 
 TripModel sampleTrip(String id, double km, int minutes,
         {bool starter = false}) =>

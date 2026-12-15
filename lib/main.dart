@@ -6,7 +6,8 @@ import 'firebase_options.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
-import 'data/services/app_services.dart';
+import 'data/services/notification_service.dart';
+import 'data/services/trip_repository.dart';
 import 'data/services/user_prefs_service.dart';
 import 'data/services/geofence_service.dart';
 import 'screens/splash/splash_screen.dart';

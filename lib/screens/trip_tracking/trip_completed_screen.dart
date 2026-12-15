@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
-import '../../data/services/app_services.dart';
+import '../../data/services/trip_repository.dart';
 import '../../core/theme/app_text.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/wakeride_mark.dart';

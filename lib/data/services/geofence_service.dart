@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'app_services.dart';
+import 'location_service.dart';
+import 'notification_service.dart';
 import 'package:geolocator/geolocator.dart';
 
 /// Global navigator key, used to open the wake-up screen from the notification.

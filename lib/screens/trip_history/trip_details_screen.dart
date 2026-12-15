@@ -9,7 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../widgets/app_ui.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../data/models/trip_model.dart';
-import '../../data/services/app_services.dart';
+import '../../data/services/trip_repository.dart';
 
 class TripDetailsScreen extends StatelessWidget {
   const TripDetailsScreen({super.key, required this.data, this.docId});

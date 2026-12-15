@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../../data/models/trip_model.dart';
-import '../../data/services/app_services.dart';
+import '../../data/services/location_service.dart';
 import '../plan_trip/select_destination_screen.dart';
 import '../plan_trip/trip_setup_screen.dart';
 

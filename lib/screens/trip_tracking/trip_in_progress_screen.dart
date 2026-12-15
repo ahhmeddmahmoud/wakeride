@@ -10,7 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../data/models/trip_model.dart';
-import '../../data/services/app_services.dart';
+import '../../data/services/trip_repository.dart';
 import '../../data/services/geofence_service.dart';
 import '../../data/services/routing_service.dart';
 
