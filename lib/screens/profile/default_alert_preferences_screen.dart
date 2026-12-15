@@ -131,6 +131,17 @@ class _DefaultAlertPreferencesScreenState
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: ExcludeSemantics(
+                        child: Image.asset(
+                          Theme.of(context).brightness == Brightness.dark
+                              ? 'assets/images/stop_art_dark.png'
+                              : 'assets/images/stop_art_light.png',
+                          height: 150,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

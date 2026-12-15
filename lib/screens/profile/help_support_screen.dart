@@ -27,85 +27,61 @@ class HelpSupportScreen extends StatelessWidget {
     }
   }
 
+  /// A soft row that opens to show its explanation.
   Widget _section(IconData icon, String title, String body) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
         color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, size: 22, color: AppColors.primaryInk),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.darkNavy,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  body,
-                  style: TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
-                      color: AppColors.secondaryText),
-                ),
-              ],
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Icon(icon, size: 22, color: AppColors.primaryInk),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.darkNavy,
             ),
           ),
-        ],
+          iconColor: AppColors.secondaryText,
+          collapsedIconColor: AppColors.secondaryText,
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: Text(
+                body,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: AppColors.secondaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _contactCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.mail_outline_rounded,
-                  size: 22, color: AppColors.primaryInk),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Contact Us',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.darkNavy,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 34),
-            child: Text(
-              'Questions or feedback? Reach the developer directly by email.',
-              style: TextStyle(
-                  fontSize: 13, height: 1.5, color: AppColors.secondaryText),
-            ),
+          const AppLabel('Contact Us'),
+          Text(
+            'Questions or feedback? Reach the developer directly by email.',
+            style: TextStyle(
+                fontSize: 14, height: 1.5, color: AppColors.secondaryText),
           ),
           const SizedBox(height: 14),
           SizedBox(
@@ -148,7 +124,7 @@ class HelpSupportScreen extends StatelessWidget {
               style: OutlinedButton.styleFrom(
                 side: BorderSide(color: AppColors.primaryInk),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                 ),
               ),
             ),
@@ -177,14 +153,14 @@ class HelpSupportScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     _section(
-                      Icons.directions_bus_rounded,
+                      Icons.dark_mode_outlined,
                       'What is WakeRide?',
                       'WakeRide watches your location while you ride and '
                           'rings an alarm shortly before your stop, so you can '
                           'nap on the bus or microbus without missing it.',
                     ),
                     _section(
-                      Icons.play_circle_outline_rounded,
+                      Icons.route_rounded,
                       'How a trip works',
                       '1. Search for your destination and confirm it.\n'
                           '2. In Trip Setup, pick your transport, how far '
@@ -197,14 +173,14 @@ class HelpSupportScreen extends StatelessWidget {
                           'trip.',
                     ),
                     _section(
-                      Icons.notifications_active_rounded,
+                      Icons.notifications_active_outlined,
                       'The wake-up alarm',
                       'The alarm uses the alert type you chose for the trip '
                           '(sound, vibration, or both), limited by the master '
                           'switches in Notification Settings.',
                     ),
                     _section(
-                      Icons.bookmark_rounded,
+                      Icons.bookmark_border_rounded,
                       'Saved trips',
                       'Tap the bookmark icon in Trip Setup to save the route. '
                           'Saved trips appear on Home and in the Saved tab - '

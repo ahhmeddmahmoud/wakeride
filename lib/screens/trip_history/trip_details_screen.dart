@@ -81,52 +81,92 @@ class TripDetailsScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: child,
     );
   }
 
-  Widget _statTile(IconData icon, String label, String value) {
-    return Expanded(
-      child: Column(
+  /// Start or destination: an icon, the place name and what it is.
+  Widget _placeCard(IconData icon, Color color, String name, String role) {
+    return _card(
+      child: Row(
         children: [
-          Icon(icon, size: 20, color: AppColors.primaryInk),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.darkNavy,
+          Icon(icon, size: 22, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.darkNavy,
+                  ),
+                ),
+                Text(
+                  role,
+                  style:
+                      TextStyle(fontSize: 12, color: AppColors.secondaryText),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
           ),
         ],
       ),
     );
   }
 
+  Widget _statTile(String label, String value) {
+    return Expanded(
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.darkNavy,
+                ),
+              ),
+            ),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label,
               style: TextStyle(fontSize: 14, color: AppColors.secondaryText)),
+          const SizedBox(width: 12),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.end,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 color: AppColors.darkNavy,
               ),
             ),
@@ -285,108 +325,44 @@ class TripDetailsScreen extends StatelessWidget {
                       ),
                     if (hasCoords) const SizedBox(height: 14),
 
-                    // Route
-                    _card(
-                      child: Row(
-                        children: [
-                          Column(
-                            children: [
-                              const Icon(Icons.trip_origin_rounded,
-                                  color: AppColors.pinGreen, size: 18),
-                              Container(
-                                width: 2,
-                                height: 22,
-                                color: AppColors.border,
-                              ),
-                              Icon(Icons.location_on_rounded,
-                                  color: AppColors.alert, size: 18),
-                            ],
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  startName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.darkNavy,
-                                  ),
-                                ),
-                                const SizedBox(height: 18),
-                                Text(
-                                  destName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.darkNavy,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                    _placeCard(Icons.location_on_outlined,
+                        AppColors.primaryInk, startName, 'Start'),
+                    const SizedBox(height: 12),
+                    _placeCard(Icons.notifications_active_outlined,
+                        AppColors.alert, destName, 'Destination'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        _statTile(
+                            'Distance', '${distanceKm.toStringAsFixed(1)} km'),
+                        const SizedBox(width: 10),
+                        _statTile('Duration', '$durationMinutes min'),
+                      ],
                     ),
-                    const SizedBox(height: 14),
-
-                    // Stats
-                    _card(
-                      child: Row(
-                        children: [
-                          _statTile(
-                            Icons.calendar_today_rounded,
-                            'Date',
-                            date != null
-                                ? DateFormat('MMM d, yyyy').format(date)
-                                : 'N/A',
-                          ),
-                          _statTile(Icons.route_rounded, 'Distance',
-                              '${distanceKm.toStringAsFixed(1)} km'),
-                          _statTile(Icons.schedule_rounded, 'Duration',
-                              '$durationMinutes min'),
-                        ],
-                      ),
+                    const SizedBox(height: 12),
+                    _detailRow(
+                      'Date',
+                      date != null
+                          ? DateFormat('d MMM yyyy').format(date)
+                          : 'N/A',
                     ),
-                    const SizedBox(height: 14),
-
-                    // Details
-                    _card(
-                      child: Column(
-                        children: [
-                          _detailRow('Transport', mode.label),
-                          Divider(height: 1, color: AppColors.border),
-                          _detailRow(
-                            'Departure',
-                            date != null
-                                ? DateFormat('E, MMM d - h:mm a').format(date)
-                                : 'N/A',
-                          ),
-                          if (endedAt != null) ...[
-                            Divider(height: 1, color: AppColors.border),
-                            _detailRow(
-                              endedEarly ? 'Ended' : 'Arrived',
-                              DateFormat('E, MMM d - h:mm a').format(endedAt),
-                            ),
-                          ],
-                          Divider(height: 1, color: AppColors.border),
-                          _detailRow(
-                            'Alert distance',
-                            radiusMeters >= 1000
-                                ? '${(radiusMeters / 1000).toStringAsFixed(0)} km before'
-                                : '${radiusMeters.toInt()} m before',
-                          ),
-                          Divider(height: 1, color: AppColors.border),
-                          _detailRow('Alert type', alertType),
-                        ],
-                      ),
+                    _detailRow(
+                      'Departure',
+                      date != null ? DateFormat('h:mm a').format(date) : 'N/A',
                     ),
+                    if (endedAt != null)
+                      _detailRow(
+                        endedEarly ? 'Ended' : 'Arrived',
+                        DateFormat('h:mm a').format(endedAt),
+                      ),
+                    _detailRow('Transport', mode.label),
+                    _detailRow(
+                      'Alert distance',
+                      radiusMeters >= 1000
+                          ? '${(radiusMeters / 1000).toStringAsFixed(0)} km before'
+                          : '${radiusMeters.toInt()} m before',
+                    ),
+                    _detailRow('Alert type', alertType),
                   ],
                 ),
               ),

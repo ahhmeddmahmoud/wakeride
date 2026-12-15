@@ -177,6 +177,21 @@ class TripHistoryScreen extends StatelessWidget {
               child: AppBackHeader(
                 title: 'Trip History',
                 showBack: Navigator.canPop(context),
+                trailing: IconButton(
+                  tooltip: 'Trip insights',
+                  onPressed: () =>
+                      Navigator.pushNamed(context, '/trip_insights'),
+                  constraints:
+                      const BoxConstraints.tightFor(width: 48, height: 48),
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.cardBg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  icon: Icon(Icons.bar_chart_rounded,
+                      color: AppColors.primaryInk),
+                ),
               ),
             ),
             Expanded(

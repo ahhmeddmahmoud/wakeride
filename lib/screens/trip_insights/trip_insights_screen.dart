@@ -29,44 +29,46 @@ class TripInsightsScreen extends StatelessWidget {
     );
   }
 
-  Widget _statCard(String title, String value, IconData icon, Color color) {
+  Widget _statCard(String title, String value) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.cardBg,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                color: AppColors.darkNavy,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.darkNavy,
+                ),
               ),
             ),
-            const SizedBox(height: 4),
             Text(
               title,
               style: TextStyle(fontSize: 12, color: AppColors.secondaryText),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: AppColors.secondaryText,
       ),
     );
   }
@@ -160,39 +162,27 @@ class TripInsightsScreen extends StatelessWidget {
                       completedTrips == 0 && endedEarlyTrips == 0;
 
                   return SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.fromLTRB(24, 18, 24, 22),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Overview',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.darkNavy,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
+                        _sectionLabel('Overview'),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
-                            _statCard('Trips', '$completedTrips',
-                                Icons.route_rounded, AppColors.primaryInk),
-                            const SizedBox(width: 12),
-                            _statCard(
-                                'Distance',
-                                '${totalKm.toStringAsFixed(1)} km',
-                                Icons.map_rounded,
-                                AppColors.primaryInk),
+                            _statCard('Trips', '$completedTrips'),
+                            const SizedBox(width: 10),
+                            _statCard('Distance',
+                                '${totalKm.toStringAsFixed(1)} km'),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
-                            _statCard('Travel Time', _formatMinutes(totalMins),
-                                Icons.timer_rounded, AppColors.primaryInk),
-                            const SizedBox(width: 12),
-                            _statCard('Ended Early', '$endedEarlyTrips',
-                                Icons.flag_rounded, AppColors.primaryInk),
+                            _statCard(
+                                'Travel Time', _formatMinutes(totalMins)),
+                            const SizedBox(width: 10),
+                            _statCard('Ended Early', '$endedEarlyTrips'),
                           ],
                         ),
                         if (noTripsYet) ...[
@@ -203,44 +193,37 @@ class TripInsightsScreen extends StatelessWidget {
                                 fontSize: 13, color: AppColors.secondaryText),
                           ),
                         ],
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 18),
+                        _sectionLabel('How ETA works'),
+                        const SizedBox(height: 10),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: AppColors.cardBg,
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(18),
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.auto_graph_rounded,
-                                      color: AppColors.primaryInk),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'How ETA works',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.darkNavy,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'ETA learns from your own completed trips for the selected transport type. '
-                                'Trips you end early are not used. '
-                                'Until there are enough matching trips, it uses a trained model for Egypt, '
-                                'and then a transport-specific estimate.',
-                                style: TextStyle(
-                                  color: AppColors.secondaryText,
-                                  fontSize: 13,
-                                  height: 1.5,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            'ETA learns from your own completed trips for the selected transport type. '
+                            'Trips you end early are not used. '
+                            'Until there are enough matching trips, it uses a trained model for Egypt, '
+                            'and then a transport-specific estimate.',
+                            style: TextStyle(
+                              color: AppColors.darkNavy,
+                              fontSize: 14,
+                              height: 1.6,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Center(
+                          child: ExcludeSemantics(
+                            child: Image.asset(
+                              Theme.of(context).brightness == Brightness.dark
+                                  ? 'assets/images/stop_art_dark.png'
+                                  : 'assets/images/stop_art_light.png',
+                              height: 130,
+                            ),
                           ),
                         ),
                       ],

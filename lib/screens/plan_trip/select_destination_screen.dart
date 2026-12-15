@@ -509,6 +509,8 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
       ),
     ];
 
+    final surface = AppColors.isDarkMode ? AppColors.cardBg : Colors.white;
+
     return Scaffold(
       resizeToAvoidBottomInset: false, // map stays put behind the keyboard
       backgroundColor: AppColors.background,
@@ -542,15 +544,18 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                     markers: [
                       Marker(
                         point: _myLocation!,
-                        width: 24,
-                        height: 24,
+                        width: 46,
+                        height: 46,
                         child: Container(
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
+                            color: Colors.white,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 3),
+                            border: Border.all(
+                                color: AppColors.primary, width: 3),
                             boxShadow: shadow,
                           ),
+                          child: const Icon(Icons.directions_bus_rounded,
+                              color: AppColors.lightPrimary, size: 24),
                         ),
                       ),
                     ],
@@ -561,44 +566,65 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                       Marker(
                         point: _selectedLocation!,
                         width: 220,
-                        height: 84,
-                        child: Column(
+                        height: 136,
+                        child: Stack(
+                          alignment: Alignment.center,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: AppColors.cardBg,
-                                borderRadius: BorderRadius.circular(10),
+                            for (final ring in const [(76.0, 0.12), (58.0, 0.24)])
+                              Container(
+                                width: ring.$1,
+                                height: ring.$1,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppColors.alert
+                                      .withValues(alpha: ring.$2),
+                                ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.location_on_rounded,
-                                      color: AppColors.alert, size: 14),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      _selectedName ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.darkNavy),
-                                    ),
-                                  ),
-                                ],
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.alert,
+                                border:
+                                    Border.all(color: Colors.white, width: 3),
+                              ),
+                              child: const Icon(
+                                  Icons.notifications_active_rounded,
+                                  color: Colors.white,
+                                  size: 20),
+                            ),
+                            Positioned(
+                              top: 0,
+                              child: Container(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 220),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  boxShadow: shadow,
+                                ),
+                                child: Text(
+                                  _selectedName ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textScaler: TextScaler.noScaling,
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.darkNavy),
+                                ),
                               ),
                             ),
-                            Icon(Icons.location_on_rounded,
-                                color: AppColors.alert, size: 34),
                           ],
                         ),
                       ),
                     ],
                   ),
-                MediaQuery.withClampedTextScaling(
+                if (!hasSelection)
+                  MediaQuery.withClampedTextScaling(
                   maxScaleFactor: 1,
                   child: SimpleAttributionWidget(
                     source: Text(
@@ -628,33 +654,23 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Semantics(
-                            button: true,
-                            label: 'Back',
-                            child: GestureDetector(
-                              onTap: () => Navigator.maybePop(context),
-                              child: Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: AppColors.cardBg,
-                                  borderRadius: BorderRadius.circular(14),
-                                  boxShadow: shadow,
-                                ),
-                                child: Icon(Icons.arrow_back_ios_new_rounded,
-                                    size: 18, color: AppColors.darkNavy),
-                              ),
-                            )),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.cardBg,
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: shadow,
-                            ),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: surface,
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: shadow,
+                      ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Back',
+                            onPressed: () => Navigator.maybePop(context),
+                            constraints: const BoxConstraints.tightFor(
+                                width: 52, height: 52),
+                            icon: Icon(Icons.arrow_back_ios_new_rounded,
+                                size: 18, color: AppColors.darkNavy),
+                          ),
+                          Expanded(
                             child: TextField(
                               controller: _searchController,
                               onChanged: _onSearchChanged,
@@ -664,8 +680,6 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                 hintStyle: TextStyle(
                                     color: AppColors.secondaryText,
                                     fontSize: 15),
-                                prefixIcon: Icon(Icons.search_rounded,
-                                    color: AppColors.primaryInk),
                                 suffixIcon: _isFetching
                                     ? const Padding(
                                         padding: EdgeInsets.all(12),
@@ -686,14 +700,18 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
                                             },
                                           )
                                         : null,
+                                // The white bar is the field: no theme fill.
+                                filled: false,
                                 border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
                                 contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 13),
+                                    horizontal: 4, vertical: 18),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     if (_showSuggestions) ...[
                       const SizedBox(height: 8),
@@ -760,14 +778,10 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
           ),
 
           // 2b. My-location button
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
+          if (!hasSelection)
+          Positioned(
             right: 16,
-            // The confirm card grows with the system font size.
-            bottom: hasSelection
-                ? 190 + MediaQuery.textScalerOf(context).scale(60)
-                : 32,
+            bottom: 32,
             child: SafeArea(
               child: Semantics(
                   button: true,
@@ -794,86 +808,141 @@ class _SelectDestinationScreenState extends State<SelectDestinationScreen> {
             ),
           ),
 
-          // 3. Bottom confirm card slides up when a place is selected
+          // 3. Bottom panel slides up when a place is selected
           Positioned(
-            left: 16,
-            right: 16,
+            left: 0,
+            right: 0,
             bottom: 0,
-            child: SafeArea(
+            child: IgnorePointer(
+              ignoring: !hasSelection,
               child: AnimatedSlide(
-                offset: hasSelection ? Offset.zero : const Offset(0, 1.4),
+                offset: hasSelection ? Offset.zero : const Offset(0, 1.1),
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOut,
-                child: AnimatedOpacity(
-                  opacity: hasSelection ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardBg,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: shadow,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.location_on_rounded,
-                                color: AppColors.alert, size: 26),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _selectedName ?? '',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.darkNavy,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _selectedSubtitle ?? '',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.secondaryText,
-                                    ),
-                                  ),
-                                  if (_metersFromMe(_selectedLocation) != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        '${_formatDistance(_metersFromMe(_selectedLocation)!)} from your location',
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(28)),
+                    boxShadow: shadow,
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppColors.isDarkMode
+                                  ? AppColors.background
+                                  : AppColors.cardBg,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.location_on_outlined,
+                                    color: AppColors.alert, size: 24),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _selectedName ?? '',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.primaryInk,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.darkNavy,
                                         ),
                                       ),
+                                      Text(
+                                        _selectedSubtitle ?? '',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.secondaryText,
+                                        ),
+                                      ),
+                                      if (_metersFromMe(_selectedLocation) !=
+                                          null)
+                                        Text(
+                                          '${_formatDistance(_metersFromMe(_selectedLocation)!)} from your location',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.primaryInk,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 52,
+                            child: OutlinedButton(
+                              onPressed: () => _loadMyLocation(recenter: true),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primaryInk,
+                                side: BorderSide(
+                                    color: AppColors.primaryInk, width: 1.5),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                              ),
+                              child: _locating
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    )
+                                  : const Text(
+                                      'My location',
+                                      style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700),
                                     ),
-                                ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed:
+                                  hasSelection ? _confirmDestination : null,
+                              child: const Text('Confirm Destination'),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () => launchUrl(
+                              Uri.parse(
+                                  'https://www.openstreetmap.org/copyright'),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                'Esri, © OpenStreetMap contributors',
+                                textScaler: TextScaler.noScaling,
+                                style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.secondaryText),
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed:
-                                hasSelection ? _confirmDestination : null,
-                            child: const Text('Confirm Destination'),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
