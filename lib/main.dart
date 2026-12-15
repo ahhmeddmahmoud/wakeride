@@ -13,7 +13,6 @@ import 'screens/splash/splash_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/signup_screen.dart';
 import 'screens/home/home_dashboard_screen.dart';
-import 'screens/plan_trip/plan_trip_screen.dart';
 import 'screens/trip_tracking/trip_in_progress_screen.dart';
 import 'screens/trip_tracking/trip_completed_screen.dart';
 import 'screens/wakeup_alert/smart_wakeup_alert_screen.dart';
@@ -99,7 +98,6 @@ class WakeRideApp extends StatelessWidget {
           '/login': (ctx) => const LoginScreen(),
           '/signup': (ctx) => const SignUpScreen(),
           '/home': (ctx) => const MainTabWrapper(),
-          '/plan_trip': (ctx) => const PlanTripScreen(),
           '/select_destination': (ctx) => const SelectDestinationScreen(),
           '/trip_in_progress': (ctx) => const TripInProgressScreen(),
           '/trip_completed': (ctx) => const TripCompletedScreen(),

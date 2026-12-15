@@ -176,12 +176,6 @@ flutter test
 
 The unit tests cover the ETA estimator, the routing parser (with mocked HTTP), the trip model and the alarm rules. There are no automated tests for snooze or offline behaviour.
 
-`integration_test/app_flow_test.dart` tests the map search and route preview of `PlanTripScreen`, which the current app navigation no longer opens. It needs a device, Firebase and a Geoapify key:
-
-```bash
-flutter test integration_test --dart-define-from-file=env.json
-```
-
 ## Roadmap (Part B)
 
 - Retrain the model on real trips, including microbus and other public transport

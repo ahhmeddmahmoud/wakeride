@@ -8,6 +8,12 @@ void main() {
     expect(GeofenceService.effectiveRadius(500, 30), 600);
   });
 
+  test('the last call zone stays close to the stop', () {
+    expect(AlarmRules.finalZoneMeters(200, 0), 100);
+    expect(AlarmRules.finalZoneMeters(1000, 0), 150);
+    expect(AlarmRules.finalZoneMeters(500, 25), 250);
+  });
+
   test('a weak fix is rejected', () {
     bool usable(double accuracy, double speed) => AlarmRules.isUsableFix(
         accuracyMeters: accuracy, radiusMeters: 500, speedMps: speed);

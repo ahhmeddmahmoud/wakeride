@@ -154,7 +154,7 @@ class NotificationService {
     final details = AndroidNotificationDetails(
       '$alarmChannelId$suffix',
       'WakeRide Alarm${suffix.replaceAll('_', ' ')}',
-      channelDescription: 'تنبيه قبل ما توصل لمحطتك',
+      channelDescription: 'Wakes you before your stop',
       importance: Importance.max,
       priority: Priority.high,
       playSound: sound,
@@ -456,6 +456,8 @@ class TripRepository extends ChangeNotifier {
   bool _alertTriggered = false;
   bool _hasAlertedForActiveTrip = false;
   DateTime? _alertSnoozedUntil;
+  // The second ring near the stop happens at most once per trip.
+  bool _finalRingDone = false;
   LatLng? _currentPosition;
   double? _currentSpeedMps;
   TripModel? _lastCompletedTrip;
@@ -593,6 +595,7 @@ class TripRepository extends ChangeNotifier {
     _alertTriggered = false;
     _hasAlertedForActiveTrip = false;
     _alertSnoozedUntil = null;
+    _finalRingDone = false;
     _snoozeTimer?.cancel();
     _lastPositionAt = DateTime.now();
     _gpsLost = false;
@@ -658,7 +661,7 @@ class TripRepository extends ChangeNotifier {
             _hasAlertedForActiveTrip = true;
             unawaited(_startAlarm(trip));
             _showRepoAlarmNotification(
-                trip, 'إشارة الـ GPS ضعيفة، وقرب ميعاد وصولك.');
+                trip, 'GPS signal is weak and you should be arriving soon.');
             notifyListeners();
           }
         }
@@ -712,6 +715,33 @@ class TripRepository extends ChangeNotifier {
     final trip = _activeTrip;
     if (trip == null) return;
 
+    final distanceInMeters = Geolocator.distanceBetween(
+      pos.latitude,
+      pos.longitude,
+      trip.destinationLocation.latitude,
+      trip.destinationLocation.longitude,
+    );
+    final finalZone =
+        AlarmRules.finalZoneMeters(trip.alertRadiusMeters, pos.speed);
+    final inFinalZone =
+        distanceInMeters <= finalZone && pos.accuracy <= finalZone;
+
+    // Last call: ring again close to the stop, even if the first alarm was
+    // stopped or snoozed. A rider who fell asleep again still gets woken.
+    if (_hasAlertedForActiveTrip && !_finalRingDone && inFinalZone) {
+      _finalRingDone = true;
+      // Still ringing: nothing to add.
+      if (_alertTriggered) return;
+      _snoozeTimer?.cancel();
+      _alertSnoozedUntil = null;
+      _alertTriggered = true;
+      unawaited(_startAlarm(trip));
+      _showRepoAlarmNotification(trip,
+          'Last call: your stop is ${distanceInMeters.round()} m away.');
+      notifyListeners();
+      return;
+    }
+
     final snoozed = _alertSnoozedUntil != null &&
         DateTime.now().isBefore(_alertSnoozedUntil!);
     if (snoozed) return;
@@ -729,15 +759,11 @@ class TripRepository extends ChangeNotifier {
     GeofenceService.instance.handlePosition(pos);
 
     // هنا بنشغّل الصوت والاهتزاز مرة واحدة ونرفع العلم اللي بيفتح شاشة التنبيه.
-    final distanceInMeters = Geolocator.distanceBetween(
-      pos.latitude,
-      pos.longitude,
-      trip.destinationLocation.latitude,
-      trip.destinationLocation.longitude,
-    );
     if (distanceInMeters <= radius && !_hasAlertedForActiveTrip) {
       _alertTriggered = true;
       _hasAlertedForActiveTrip = true;
+      // Already this close: the first ring is the last call too.
+      _finalRingDone = inFinalZone;
       unawaited(_startAlarm(trip));
       notifyListeners();
     }
@@ -760,12 +786,26 @@ class TripRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Silences the alert for 2 minutes, then rings again.
+  /// 2 minutes, or 30 seconds when the stop is already very close: a bus
+  /// covers more than a kilometre in 2 minutes.
+  Duration get snoozeDuration {
+    final trip = _activeTrip;
+    final remaining = remainingDistanceMeters;
+    final near = trip != null &&
+        remaining != null &&
+        remaining <=
+            AlarmRules.finalZoneMeters(
+                trip.alertRadiusMeters, currentSpeedMps ?? 0);
+    return near ? const Duration(seconds: 30) : const Duration(minutes: 2);
+  }
+
+  /// Silences the alert for [snoozeDuration], then rings again. It rings
+  /// sooner if the phone gets close to the stop (see _checkAlert).
   ///
   /// _hasAlertedForActiveTrip is left as it is: after a real alert it stays
   /// true, and after "Test Alert" the real alarm can still fire later.
   void snoozeAlert() {
-    const snooze = Duration(minutes: 2);
+    final snooze = snoozeDuration;
     _alertTriggered = false;
     _alertSnoozedUntil = DateTime.now().add(snooze);
     _snoozeTimer?.cancel();
@@ -780,7 +820,7 @@ class TripRepository extends ChangeNotifier {
     _alertSnoozedUntil = null;
     _alertTriggered = true;
     unawaited(_startAlarm(trip));
-    _showRepoAlarmNotification(trip, 'وقت الـ Snooze خلص، راجع مكانك.');
+    _showRepoAlarmNotification(trip, 'Snooze is over. Check where you are.');
     notifyListeners();
   }
 
@@ -799,7 +839,7 @@ class TripRepository extends ChangeNotifier {
   void _showRepoAlarmNotification(TripModel trip, String body) {
     unawaited(NotificationService.showAlarmNotification(
       id: 1,
-      title: 'اصحى! ${trip.destinationName}',
+      title: 'Wake up! ${trip.destinationName}',
       body: body,
       payload: 'wakeup',
     ).catchError((Object e) {

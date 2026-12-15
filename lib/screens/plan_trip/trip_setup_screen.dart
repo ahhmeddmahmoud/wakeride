@@ -10,6 +10,7 @@ import '../../core/theme/theme_controller.dart';
 import '../widgets/app_ui.dart';
 import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
+import '../../data/services/battery_service.dart';
 import '../../data/services/geocoding_service.dart';
 import '../../data/services/geofence_service.dart';
 import '../../data/services/routing_service.dart';
@@ -427,6 +428,9 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
       }
     }
 
+    await _askToKeepRunning();
+    if (!mounted) return;
+
     const Distance distanceCalculator = Distance();
     final distanceKm = double.parse(
       (distanceCalculator.as(LengthUnit.Meter, _startLocation!,
@@ -567,6 +571,33 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  /// Battery saving (strong on Samsung phones) can stop the app during a long
+  /// ride. Asked before each trip until the rider allows it.
+  Future<void> _askToKeepRunning() async {
+    if (await BatteryService.isUnrestricted() || !mounted) return;
+    final allow = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Keep the alarm running'),
+        content: const Text(
+          'Battery saving can stop WakeRide while you sleep. '
+          'Allow it to run in the background.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+    if (allow == true) await BatteryService.requestUnrestricted();
   }
 
   Widget _buildTransportChip(TransportMode mode) {

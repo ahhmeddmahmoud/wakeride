@@ -3,7 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../../data/models/trip_model.dart';
 import '../../data/services/app_services.dart';
-import '../plan_trip/plan_trip_screen.dart';
+import '../plan_trip/select_destination_screen.dart';
 import '../plan_trip/trip_setup_screen.dart';
 
 /// Opens a saved trip. Used by both the Saved tab and the Home list, so the
@@ -81,13 +81,16 @@ Future<void> playSavedTrip(
       ),
     );
   } else {
-    // Older saved trips without coordinates open in Plan Trip, which
-    // fills in the saved name, transport mode and radius itself.
+    // A very old saved trip has no coordinates: ask for the place again.
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+            'This saved trip has no location. Pick the destination again.'),
+      ),
+    );
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => PlanTripScreen(savedRoute: data),
-      ),
+      MaterialPageRoute(builder: (_) => const SelectDestinationScreen()),
     );
   }
 }

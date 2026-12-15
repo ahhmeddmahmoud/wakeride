@@ -80,13 +80,15 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
     final navigator = Navigator.of(context);
     try {
       await AlarmService.stopAlarm();
+      final wait = _snoozeText(tripRepo.snoozeDuration);
       tripRepo.snoozeAlert();
 
       if (mounted) {
         navigator.pop();
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Snoozed - the alarm will ring again in 2 minutes.'),
+          SnackBar(
+            content: Text('Snoozed - rings again in $wait, '
+                'or sooner near your stop.'),
           ),
         );
       }
@@ -112,6 +114,9 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
     }
   }
 
+  String _snoozeText(Duration wait) =>
+      wait.inSeconds < 60 ? '${wait.inSeconds} sec' : '${wait.inMinutes} min';
+
   @override
   Widget build(BuildContext context) {
     final tripRepo = Provider.of<TripRepository>(context, listen: false);
@@ -120,6 +125,8 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
     final remaining = context
         .select<TripRepository, double?>((r) => r.remainingDistanceMeters);
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final snoozeText = _snoozeText(
+        context.select<TripRepository, Duration>((r) => r.snoozeDuration));
 
     // The real distance when there is a GPS fix, otherwise the alert radius
     // the rider chose (never a fixed number).
@@ -129,12 +136,12 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
             ? 'Your stop is ${remaining.round()} m away.'
             : 'Your stop is ${(remaining / 1000).toStringAsFixed(1)} km away.';
 
-    // زرار الرجوع (أو الـ back gesture) يوقّف المنبّه بدل ما يسيبه شغال
+    // Back (button or gesture) only snoozes, so the alarm comes back.
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        _stopAlarmAndGoBack(context, tripRepo);
+        _snooze(context, tripRepo);
       },
       // The hero sky is light in both themes, so the status bar icons are dark.
       child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -253,7 +260,7 @@ class _SmartWakeUpAlertScreenState extends State<SmartWakeUpAlertScreen> {
                                     ),
                                   ),
                                   onPressed: () => _snooze(context, tripRepo),
-                                  child: const Text('Snooze 2 min'),
+                                  child: Text('Snooze $snoozeText'),
                                 ),
                                 const SizedBox(height: 4),
                                 TextButton(

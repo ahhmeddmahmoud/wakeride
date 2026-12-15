@@ -5,6 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/theme_controller.dart';
+import 'delete_account_flow.dart';
 import 'personal_info_screen.dart';
 import 'notification_settings_screen.dart';
 import 'default_alert_preferences_screen.dart';
@@ -479,6 +480,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 AppColors.alert.withValues(alpha: 0.08),
                             minimumSize: const Size.fromHeight(48),
                             shape: const StadiumBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      TextButton(
+                        onPressed: () => confirmAndDeleteAccount(context),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.secondaryText,
+                          minimumSize: const Size(0, 48),
+                        ),
+                        child: const Text(
+                          'Delete account',
+                          style: TextStyle(
+                            fontSize: 13,
+                            decoration: TextDecoration.underline,
                           ),
                         ),
                       ),

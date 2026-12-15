@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +23,8 @@ class TripInProgressScreen extends StatefulWidget {
 
 class _TripInProgressScreenState extends State<TripInProgressScreen> {
   final MapController _mapController = MapController();
+  // Measures the bottom sheet, so the map keeps the route above it.
+  final GlobalKey _sheetKey = GlobalKey();
   bool _mapReady = false;
   bool _ending = false; // blocks a second End Trip tap
   RoadRoute? _roadRoute;
@@ -58,11 +62,20 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
     if (!_mapReady) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final screenHeight = MediaQuery.sizeOf(context).height;
+      final sheet = _sheetKey.currentContext?.findRenderObject() as RenderBox?;
+      // Room for the status pill above and the sheet below. On very short
+      // screens the sheet is large, so always leave some map to fit into.
+      const top = 120.0;
+      final bottom = math.max(
+        72.0,
+        math.min((sheet?.size.height ?? 0) + 40, screenHeight - top - 80),
+      );
       _mapController.fitCamera(
         CameraFit.coordinates(
           coordinates: _roadRoute?.points ??
               [trip.startLocation, trip.destinationLocation],
-          padding: const EdgeInsets.all(72),
+          padding: EdgeInsets.fromLTRB(56, top, 80, bottom),
           maxZoom: 15,
         ),
       );
@@ -220,6 +233,28 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
         );
       },
     );
+  }
+
+  /// An accidental tap must not turn the alarm off.
+  Future<bool> _confirmEndTrip() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('End this trip?'),
+        content: const Text('The alarm for this stop will be turned off.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep going'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('End', style: TextStyle(color: AppColors.alert)),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   @override
@@ -425,6 +460,7 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
               right: 0,
               bottom: 0,
               child: Container(
+                key: _sheetKey,
                 decoration: BoxDecoration(
                   color: _sheetColor,
                   borderRadius:
@@ -606,6 +642,13 @@ class _TripInProgressScreenState extends State<TripInProgressScreen> {
                           onPressed: () async {
                             if (_ending) return;
                             _ending = true;
+                            final confirmed = await _confirmEndTrip();
+                            // The trip may have ended from the wake-up
+                            // screen while the question was open.
+                            if (!confirmed || !tripRepo.hasActiveTrip) {
+                              _ending = false;
+                              return;
+                            }
                             // Work out what really happened before the
                             // trip data is cleared by endTrip().
                             final remaining = tripRepo.remainingDistanceMeters;

@@ -6,8 +6,8 @@ enum TransportMode { microbus, bus }
 
 extension TransportModeDetails on TransportMode {
   String get label => switch (this) {
-        TransportMode.microbus => 'Microbus · ميكروباص',
-        TransportMode.bus => 'Bus · أتوبيس',
+        TransportMode.microbus => 'Microbus',
+        TransportMode.bus => 'Bus',
       };
 
   IconData get icon => switch (this) {

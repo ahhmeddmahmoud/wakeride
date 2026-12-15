@@ -146,8 +146,8 @@ class GeofenceService {
     try {
       await NotificationService.showAlarmNotification(
         id: 1,
-        title: 'قربت من $_destName',
-        body: 'فاضل ${remainingMeters.round()} متر على محطتك. اصحى!',
+        title: 'Almost at $_destName',
+        body: '${remainingMeters.round()} m to your stop. Wake up!',
         payload: 'wakeup',
       );
     } catch (e) {
